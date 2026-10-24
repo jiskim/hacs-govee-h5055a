@@ -42,6 +42,7 @@ class H5055AData:
     values: dict[str, float | int | str | None] = field(default_factory=dict)
     available: bool = False
     last_seen: datetime | None = None
+    rssi: int | None = None
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -100,6 +101,7 @@ def _setup_h5055a(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
             return
         data.values.update(parsed)
         data.available = True
+        data.rssi = service_info.rssi
         # service_info.time is monotonic; the replayed packet at startup can be old.
         data.last_seen = dt_util.utcnow() - timedelta(
             seconds=max(0.0, time.monotonic() - service_info.time)

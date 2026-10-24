@@ -38,6 +38,7 @@ class AnovaCoordinator(DataUpdateCoordinator[AnovaState]):
         self.address: str = entry.unique_id
         self.client = client
         self.last_seen: datetime | None = None
+        self.rssi: int | None = None
 
     async def async_command(self, command: Awaitable[None], **changes: Any) -> None:
         """Run a command, then show its effect right away.
@@ -76,4 +77,8 @@ class AnovaCoordinator(DataUpdateCoordinator[AnovaState]):
         except (BleakError, BleakNotFoundError, AnovaError, TimeoutError) as err:
             raise UpdateFailed(str(err)) from err
         self.last_seen = dt_util.utcnow()
+        if info := bluetooth.async_last_service_info(
+            self.hass, self.address, connectable=True
+        ):
+            self.rssi = info.rssi
         return state

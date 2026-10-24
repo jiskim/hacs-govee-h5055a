@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime
+import time
 
 from homeassistant.components.sensor import (
     RestoreSensor,
@@ -11,14 +12,19 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
+from homeassistant.const import (
+    PERCENTAGE,
+    SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+    EntityCategory,
+    UnitOfTemperature,
+)
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import CookingConfigEntry, H5055AData
 from .anova_entity import AnovaEntity
-from .const import CONF_MODEL, LAST_SEEN_STEP, MODEL_ANOVA, SIGNAL_UPDATE
+from .const import CONF_MODEL, LAST_SEEN_STEP, MODEL_ANOVA, SIGNAL_STEP, SIGNAL_UPDATE
 
 
 def _probe(n: int) -> SensorEntityDescription:
@@ -63,6 +69,7 @@ async def async_setup_entry(
             [
                 AnovaWaterTemperature(coordinator, "water_temperature"),
                 AnovaLastSeen(coordinator, "last_seen"),
+                AnovaSignalStrength(coordinator, "signal_strength"),
             ]
         )
         return
@@ -70,6 +77,7 @@ async def async_setup_entry(
         [
             *(H5055ASensor(entry.runtime_data, d) for d in DESCRIPTIONS),
             H5055ALastSeen(entry.runtime_data),
+            H5055ASignalStrength(entry.runtime_data),
         ]
     )
 
@@ -211,3 +219,61 @@ class AnovaLastSeen(AnovaEntity, LastSeenSensor):
     def _handle_coordinator_update(self) -> None:
         if self._advance():
             self.async_write_ha_state()
+
+
+class SignalStrengthSensor(SensorEntity):
+    """RSSI of the best adapter or proxy hearing the device."""
+
+    _attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+
+class H5055ASignalStrength(SignalStrengthSensor):
+    """Signal strength of the thermometer's advertisements, at most once per SIGNAL_STEP."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+
+    def __init__(self, data: H5055AData) -> None:
+        self._data = data
+        self._attr_unique_id = f"{data.address}-signal_strength"
+        self._attr_device_info = data.device_info
+        self._written_at = 0.0
+        self._written_available = False
+
+    @property
+    def available(self) -> bool:
+        return self._data.available and self._data.rssi is not None
+
+    async def async_added_to_hass(self) -> None:
+        self._attr_native_value = self._data.rssi
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                SIGNAL_UPDATE.format(self._data.address),
+                self._handle_update,
+            )
+        )
+
+    @callback
+    def _handle_update(self) -> None:
+        now = time.monotonic()
+        if (
+            self.available == self._written_available
+            and now - self._written_at < SIGNAL_STEP.total_seconds()
+        ):
+            return
+        self._attr_native_value = self._data.rssi
+        self._written_at = now
+        self._written_available = self.available
+        self.async_write_ha_state()
+
+
+class AnovaSignalStrength(AnovaEntity, SignalStrengthSensor):
+    """Signal strength of the cooker at the last successful poll."""
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.rssi

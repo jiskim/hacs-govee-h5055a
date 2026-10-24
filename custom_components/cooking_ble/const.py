@@ -21,3 +21,5 @@ UPDATE_INTERVAL = timedelta(seconds=30)
 # "Last seen" only moves in steps this big: the H5055A advertises every few
 # seconds, and each new timestamp would be another row in the recorder.
 LAST_SEEN_STEP = timedelta(minutes=1)
+# Same reason for the H5055A's signal strength, which changes on nearly every packet.
+SIGNAL_STEP = timedelta(minutes=1)

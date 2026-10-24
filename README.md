@@ -27,11 +27,13 @@ Ignore the H5055A in `govee_ble` so its broken entities go away.
 | H5055A | Battery | diagnostic |
 | H5055A | Connectivity | diagnostic, on while its advertisements are heard |
 | H5055A | Last seen | diagnostic, time of the last packet (1-minute steps, kept across restarts) |
+| H5055A | Signal strength | diagnostic, dBm, updated at most once a minute |
 | H5055A | Raw packet | diagnostic, disabled by default |
 | Anova | Water temperature | in the cooker's display unit |
 | Anova | Target temperature | settable |
 | Anova | Running | switch: start / stop |
 | Anova | Connectivity | diagnostic, on while polls reach the cooker |
+| Anova | Signal strength | diagnostic, dBm at the last poll |
 | Anova | Last seen | diagnostic, time it last answered (1-minute steps, kept across restarts) |
 
 See `h5055a.py` and `anova_client.py` for the protocols.
