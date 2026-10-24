@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime, timedelta
 
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
@@ -14,6 +15,7 @@ from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.util import dt as dt_util
 
 from .anova_client import AnovaClient
 from .anova_coordinator import AnovaCoordinator
@@ -38,6 +40,7 @@ class H5055AData:
     address: str
     values: dict[str, float | int | str | None] = field(default_factory=dict)
     available: bool = False
+    last_seen: datetime | None = None
 
     @property
     def device_info(self) -> DeviceInfo:
@@ -96,6 +99,10 @@ def _setup_h5055a(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
             return
         data.values.update(parsed)
         data.available = True
+        # service_info.time is monotonic; the replayed packet at startup can be old.
+        data.last_seen = dt_util.utcnow() - timedelta(
+            seconds=dt_util.monotonic_time_coarse() - service_info.time
+        )
         async_dispatcher_send(hass, signal)
 
     @callback

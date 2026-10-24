@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable
 from dataclasses import replace
+from datetime import datetime
 import logging
 from typing import Any
 
@@ -15,6 +16,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .anova_client import AnovaClient, AnovaError, AnovaState
 from .const import DOMAIN, UPDATE_INTERVAL
@@ -35,6 +37,7 @@ class AnovaCoordinator(DataUpdateCoordinator[AnovaState]):
         )
         self.address: str = entry.unique_id
         self.client = client
+        self.last_seen: datetime | None = None
 
     async def async_command(self, command: Awaitable[None], **changes: Any) -> None:
         """Run a command, then show its effect right away.
@@ -49,6 +52,7 @@ class AnovaCoordinator(DataUpdateCoordinator[AnovaState]):
             await command
         except (BleakError, BleakNotFoundError, AnovaError, TimeoutError) as err:
             raise HomeAssistantError(f"Anova did not take the command: {err}") from err
+        self.last_seen = dt_util.utcnow()
         if self.data is None:
             await self.async_request_refresh()
             return
@@ -68,6 +72,8 @@ class AnovaCoordinator(DataUpdateCoordinator[AnovaState]):
         if not self._use_freshest_device():
             raise UpdateFailed("cooker not in range of any connectable adapter or proxy")
         try:
-            return await self.client.read_state()
+            state = await self.client.read_state()
         except (BleakError, BleakNotFoundError, AnovaError, TimeoutError) as err:
             raise UpdateFailed(str(err)) from err
+        self.last_seen = dt_util.utcnow()
+        return state

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
     SensorEntityDescription,
@@ -15,7 +18,7 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import CookingConfigEntry, H5055AData
 from .anova_entity import AnovaEntity
-from .const import CONF_MODEL, MODEL_ANOVA, SIGNAL_UPDATE
+from .const import CONF_MODEL, LAST_SEEN_STEP, MODEL_ANOVA, SIGNAL_UPDATE
 
 
 def _probe(n: int) -> SensorEntityDescription:
@@ -55,10 +58,19 @@ async def async_setup_entry(
 ) -> None:
     """Set up the sensors."""
     if entry.data.get(CONF_MODEL) == MODEL_ANOVA:
-        async_add_entities([AnovaWaterTemperature(entry.runtime_data, "water_temperature")])
+        coordinator = entry.runtime_data
+        async_add_entities(
+            [
+                AnovaWaterTemperature(coordinator, "water_temperature"),
+                AnovaLastSeen(coordinator, "last_seen"),
+            ]
+        )
         return
     async_add_entities(
-        H5055ASensor(entry.runtime_data, description) for description in DESCRIPTIONS
+        [
+            *(H5055ASensor(entry.runtime_data, d) for d in DESCRIPTIONS),
+            H5055ALastSeen(entry.runtime_data),
+        ]
     )
 
 
@@ -115,3 +127,87 @@ class AnovaWaterTemperature(AnovaEntity, SensorEntity):
     @property
     def native_value(self) -> float | None:
         return self.coordinator.data.current if self.coordinator.data else None
+
+
+class LastSeenSensor(RestoreSensor):
+    """When the device was last heard from, kept across restarts.
+
+    Stays available while the device is gone: that is when it matters.
+    """
+
+    _attr_translation_key = "last_seen"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_native_value: datetime | None = None
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    def _seen_at(self) -> datetime | None:
+        raise NotImplementedError
+
+    def _advance(self) -> bool:
+        """Take the newest time if it moved at least LAST_SEEN_STEP."""
+        seen = self._seen_at()
+        if seen is None:
+            return False
+        if self._attr_native_value and seen - self._attr_native_value < LAST_SEEN_STEP:
+            return False
+        self._attr_native_value = seen
+        return True
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) and isinstance(
+            last.native_value, datetime
+        ):
+            self._attr_native_value = last.native_value
+        self._advance()
+
+
+class H5055ALastSeen(LastSeenSensor):
+    """Time of the thermometer's last decoded advertisement."""
+
+    _attr_has_entity_name = True
+    _attr_should_poll = False
+
+    def __init__(self, data: H5055AData) -> None:
+        self._data = data
+        self._attr_unique_id = f"{data.address}-last_seen"
+        self._attr_device_info = data.device_info
+
+    def _seen_at(self) -> datetime | None:
+        return self._data.last_seen
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                SIGNAL_UPDATE.format(self._data.address),
+                self._handle_update,
+            )
+        )
+
+    @callback
+    def _handle_update(self) -> None:
+        if self._advance():
+            self.async_write_ha_state()
+
+
+class AnovaLastSeen(AnovaEntity, LastSeenSensor):
+    """Time the cooker last answered a poll or a command."""
+
+    @property
+    def available(self) -> bool:
+        # CoordinatorEntity comes first in the MRO and would hide a failed poll.
+        return True
+
+    def _seen_at(self) -> datetime | None:
+        return self.coordinator.last_seen
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if self._advance():
+            self.async_write_ha_state()

@@ -17,3 +17,7 @@ SIGNAL_UPDATE = f"{DOMAIN}_update_{{}}"
 ANOVA_LOCAL_NAME = "Anova"
 ANOVA_SERVICE_UUID = "0000ffe0-0000-1000-8000-00805f9b34fb"
 UPDATE_INTERVAL = timedelta(seconds=30)
+
+# "Last seen" only moves in steps this big: the H5055A advertises every few
+# seconds, and each new timestamp would be another row in the recorder.
+LAST_SEEN_STEP = timedelta(minutes=1)
