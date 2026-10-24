@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
+import time
 
 from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
@@ -101,7 +102,7 @@ def _setup_h5055a(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
         data.available = True
         # service_info.time is monotonic; the replayed packet at startup can be old.
         data.last_seen = dt_util.utcnow() - timedelta(
-            seconds=dt_util.monotonic_time_coarse() - service_info.time
+            seconds=max(0.0, time.monotonic() - service_info.time)
         )
         async_dispatcher_send(hass, signal)
 
