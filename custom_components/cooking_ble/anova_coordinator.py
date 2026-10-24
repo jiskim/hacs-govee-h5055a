@@ -44,6 +44,7 @@ class AnovaCoordinator(DataUpdateCoordinator[AnovaState]):
         stale state. The cooker answered the command, so trust it; the next
         poll confirms.
         """
+        self._use_freshest_device()
         try:
             await command
         except (BleakError, BleakNotFoundError, AnovaError, TimeoutError) as err:
@@ -53,13 +54,19 @@ class AnovaCoordinator(DataUpdateCoordinator[AnovaState]):
             return
         self.async_set_updated_data(replace(self.data, **changes))
 
-    async def _async_update_data(self) -> AnovaState:
+    def _use_freshest_device(self) -> bool:
+        """Point the client at the cooker's current BLEDevice, if it is in range."""
         device = bluetooth.async_ble_device_from_address(
             self.hass, self.address, connectable=True
         )
         if device is None:
-            raise UpdateFailed("cooker not in range of any connectable adapter or proxy")
+            return False
         self.client.set_device(device)
+        return True
+
+    async def _async_update_data(self) -> AnovaState:
+        if not self._use_freshest_device():
+            raise UpdateFailed("cooker not in range of any connectable adapter or proxy")
         try:
             return await self.client.read_state()
         except (BleakError, BleakNotFoundError, AnovaError, TimeoutError) as err:

@@ -12,7 +12,6 @@ from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .anova_client import AnovaClient
@@ -58,13 +57,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: CookingConfigEntry) -> 
 
 
 async def _setup_anova(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
-    """Poll the cooker; it may be off, so a failed first read is fine."""
-    device = bluetooth.async_ble_device_from_address(
-        hass, entry.unique_id, connectable=True
-    )
-    if device is None:
-        raise ConfigEntryNotReady("Anova not in range of any connectable adapter or proxy")
-    coordinator = AnovaCoordinator(hass, entry, AnovaClient(device))
+    """Poll the cooker; it may be unplugged, so a failed first read is fine.
+
+    The entities stay unavailable until a poll finds it in range.
+    """
+    coordinator = AnovaCoordinator(hass, entry, AnovaClient())
     await coordinator.async_refresh()
     entry.runtime_data = coordinator
 

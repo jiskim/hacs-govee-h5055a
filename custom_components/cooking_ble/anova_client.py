@@ -47,7 +47,7 @@ class AnovaState:
 class AnovaClient:
     """Connect, run commands, disconnect."""
 
-    def __init__(self, device: BLEDevice) -> None:
+    def __init__(self, device: BLEDevice | None = None) -> None:
         self._device = device
         self._lock = asyncio.Lock()
 
@@ -81,6 +81,8 @@ class AnovaClient:
         await self._run("start" if running else "stop")
 
     async def _run(self, *commands: str) -> list[str]:
+        if self._device is None:
+            raise AnovaError("not in range of any connectable adapter or proxy")
         async with self._lock:
             client = await establish_connection(
                 BleakClientWithServiceCache, self._device, self._device.address
