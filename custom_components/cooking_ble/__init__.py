@@ -12,17 +12,23 @@ from homeassistant.components import bluetooth
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .anova_client import AnovaClient
 from .anova_coordinator import AnovaCoordinator
-from .const import CONF_MODEL, H5055A_MANUFACTURER_ID, MODEL_ANOVA, SIGNAL_UPDATE
+from .const import CONF_MODEL, DOMAIN, H5055A_MANUFACTURER_ID, MODEL_ANOVA, SIGNAL_UPDATE
 from .h5055a import parse
 
 PLATFORMS = {
-    MODEL_ANOVA: [Platform.NUMBER, Platform.SENSOR, Platform.SWITCH],
+    MODEL_ANOVA: [
+        Platform.BINARY_SENSOR,
+        Platform.NUMBER,
+        Platform.SENSOR,
+        Platform.SWITCH,
+    ],
 }
-DEFAULT_PLATFORMS = [Platform.SENSOR]
+DEFAULT_PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
 
 @dataclass
@@ -32,6 +38,17 @@ class H5055AData:
     address: str
     values: dict[str, float | int | str | None] = field(default_factory=dict)
     available: bool = False
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        # No bluetooth connection here on purpose: it would merge this device
+        # into govee_ble's device for the same address.
+        return DeviceInfo(
+            identifiers={(DOMAIN, self.address)},
+            manufacturer="Govee",
+            model="H5055A",
+            name=f"Govee H5055A {self.address[-5:].replace(':', '')}",
+        )
 
 
 type CookingConfigEntry = ConfigEntry[H5055AData | AnovaCoordinator]

@@ -25,10 +25,12 @@ Ignore the H5055A in `govee_ble` so its broken entities go away.
 |---|---|---|
 | H5055A | Probe 1 – 6 | °C, unavailable when the probe is unplugged |
 | H5055A | Battery | diagnostic |
+| H5055A | Connectivity | diagnostic, on while its advertisements are heard |
 | H5055A | Raw packet | diagnostic, disabled by default |
 | Anova | Water temperature | in the cooker's display unit |
 | Anova | Target temperature | settable |
 | Anova | Running | switch: start / stop |
+| Anova | Connectivity | diagnostic, on while polls reach the cooker |
 
 See `h5055a.py` and `anova_client.py` for the protocols.
 

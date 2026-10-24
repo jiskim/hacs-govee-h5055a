@@ -10,13 +10,12 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import CookingConfigEntry, H5055AData
 from .anova_entity import AnovaEntity
-from .const import CONF_MODEL, DOMAIN, MODEL_ANOVA, SIGNAL_UPDATE
+from .const import CONF_MODEL, MODEL_ANOVA, SIGNAL_UPDATE
 
 
 def _probe(n: int) -> SensorEntityDescription:
@@ -73,14 +72,7 @@ class H5055ASensor(SensorEntity):
         self.entity_description = description
         self._data = data
         self._attr_unique_id = f"{data.address}-{description.key}"
-        # No bluetooth connection here on purpose: it would merge this device
-        # into govee_ble's device for the same address.
-        self._attr_device_info = DeviceInfo(
-            identifiers={(DOMAIN, data.address)},
-            manufacturer="Govee",
-            model="H5055A",
-            name=f"Govee H5055A {data.address[-5:].replace(':', '')}",
-        )
+        self._attr_device_info = data.device_info
 
     @property
     def available(self) -> bool:
