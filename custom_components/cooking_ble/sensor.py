@@ -229,6 +229,17 @@ class SignalStrengthSensor(SensorEntity):
     _attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
     _attr_entity_category = EntityCategory.DIAGNOSTIC
 
+    @property
+    def icon(self) -> str:
+        # Wi-Fi style bars, BLE thresholds: -60 excellent ... below -90 almost gone.
+        rssi = self.native_value
+        if not isinstance(rssi, (int, float)):
+            return "mdi:wifi-strength-off-outline"
+        for floor, bars in ((-60, "4"), (-70, "3"), (-80, "2"), (-90, "1")):
+            if rssi >= floor:
+                return f"mdi:wifi-strength-{bars}"
+        return "mdi:wifi-strength-outline"
+
 
 class H5055ASignalStrength(SignalStrengthSensor):
     """Signal strength of the thermometer's advertisements, at most once per SIGNAL_STEP."""
