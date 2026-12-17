@@ -12,6 +12,7 @@ Two characteristics in the probe's service (c9e2746c-...):
         the shaft, sensor 6 is the ambient sensor in the ceramic handle.
     battery      2adb4877-68d8-4884-bd3c-d83853bf27b8
         5 bytes; byte 0 is the charge in % (briefly reads 101 after a read).
+        Both read as empty / all zeros for a moment after connecting.
 
 The original MEATER / MEATER+ use the same characteristics with a 6-byte
 temperature payload and a different encoding; they are not decoded here.
@@ -49,5 +50,7 @@ def parse_temperatures(data: bytes) -> dict[str, float] | None:
 
 
 def parse_battery(data: bytes) -> int | None:
-    """Charge in %, or None if empty."""
-    return min(100, data[0]) if data else None
+    """Charge in %, or None while the probe has not filled it in yet (all zeros)."""
+    if not any(data):
+        return None
+    return min(100, data[0])

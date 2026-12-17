@@ -111,7 +111,9 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
                     self._client.read_gatt_char(MEATER_CHAR_TEMPERATURE), READ_TIMEOUT
                 )
             )
-            if self._tick % BATTERY_EVERY == 0:
+            # Until the first real value, every tick: right after connecting
+            # the probe answers with zeros.
+            if self._tick % BATTERY_EVERY == 0 or self.data.values.get("battery") is None:
                 await self._read_battery()
         except ERRORS as err:
             await self._drop()
@@ -152,6 +154,8 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         self._client = client
         self._tick = 0
         _LOGGER.info("Connected to MEATER %s", self.address)
+        with contextlib.suppress(*ERRORS):
+            await client.start_notify(MEATER_CHAR_BATTERY, self._on_battery)
         await self._read_battery()
 
     async def _read_battery(self) -> None:
@@ -159,14 +163,24 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         if self._client is None:
             return
         with contextlib.suppress(*ERRORS):
-            raw = bytes(
+            self._handle_battery(
                 await asyncio.wait_for(
                     self._client.read_gatt_char(MEATER_CHAR_BATTERY), READ_TIMEOUT
                 )
             )
-            _LOGGER.debug("MEATER %s battery %s", self.address, raw.hex())
-            self.data.values["battery"] = parse_battery(raw)
-            self.data.values["raw_battery"] = raw.hex()
+
+    def _on_battery(self, _sender: object, data: bytearray) -> None:
+        if self._handle_battery(data):
+            self.async_update_listeners()
+
+    def _handle_battery(self, data: bytes | bytearray) -> bool:
+        raw = bytes(data)
+        _LOGGER.debug("MEATER %s battery %s", self.address, raw.hex())
+        if (battery := parse_battery(raw)) is None:
+            return False  # not filled in yet: keep the last good value
+        self.data.values["battery"] = battery
+        self.data.values["raw_battery"] = raw.hex()
+        return True
 
     def _on_temperature(self, _sender: object, data: bytearray) -> None:
         if self._handle_temperature(data):
@@ -175,7 +189,8 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
     def _handle_temperature(self, data: bytes | bytearray) -> bool:
         raw = bytes(data)
         if (values := parse_temperatures(raw)) is None:
-            if not self._warned_payload:
+            # Empty right after connecting; anything else is a format we don't know.
+            if raw and not self._warned_payload:
                 self._warned_payload = True
                 _LOGGER.warning(
                     "MEATER %s sent a %d-byte temperature payload (%s); only the "
