@@ -1,4 +1,4 @@
-"""Base entity for the MEATER 2 Plus probe."""
+"""Shared entity for the MEATER 2 Plus (we connect to its base)."""
 
 from __future__ import annotations
 

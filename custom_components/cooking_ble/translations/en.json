@@ -14,8 +14,8 @@
     },
     "abort": {
       "already_configured": "Device is already configured",
-      "no_devices_found": "No supported device advertising right now. Turn it on, take a MEATER probe out of its charger, close the Anova or MEATER app, and try again.",
-      "not_supported": "This is not a Govee H5055A, a classic Bluetooth Anova Precision Cooker or a MEATER 2 Plus probe."
+      "no_devices_found": "No supported device advertising right now. Turn it on, close the Anova or MEATER app, and try again (for a MEATER, the base must be in range).",
+      "not_supported": "This is not a Govee H5055A, a classic Bluetooth Anova Precision Cooker or a MEATER 2 Plus base."
     }
   },
   "entity": {
@@ -71,6 +71,9 @@
       },
       "chip_temperature": {
         "name": "Chip temperature"
+      },
+      "base_signal": {
+        "name": "Base signal"
       }
     },
     "number": {

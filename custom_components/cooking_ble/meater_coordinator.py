@@ -1,13 +1,16 @@
-"""Hold a connection to a MEATER 2 Plus probe.
+"""Hold a connection to a MEATER 2 Plus base (its charger).
 
-Unlike the Anova, the probe is not polled with short connections: it drops an
-idle link within seconds, and after a drop it can stop advertising
-connectably until it goes back in its charger. So we connect once, subscribe
-to the temperature notifications, and read the temperature every
-KEEPALIVE_INTERVAL to keep the link busy (notifications alone did not hold it
-in the reference integration). A failed read or a disconnect drops the client;
-the next tick reconnects as soon as a connectable adapter or proxy hears the
-probe again.
+We never talk to the probe itself. The base is the kit's "Plus" relay (device
+type 0x70, "MEATER+"): it keeps its own link to the probe and serves the
+probe's temperatures and battery, plus its own battery, the probe's link state
+and signal, and its chip temperature. It runs on the charger's AAA cell.
+
+Unlike the Anova, the base is not polled with short connections: it drops an
+idle link within seconds. So we connect once, subscribe to the temperature
+notifications, and read the temperature every KEEPALIVE_INTERVAL to keep the
+link busy (notifications alone did not hold it in the reference integration).
+A failed read or a disconnect drops the client; the next tick reconnects as
+soon as a connectable adapter or proxy hears the base again.
 
 The refresh timer is the keepalive. Notifications update the entities with
 async_update_listeners, not async_set_updated_data, which would push the next
@@ -123,7 +126,7 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         if info := bluetooth.async_last_service_info(
             self.hass, self.address, connectable=False
         ):
-            # A connected probe stops advertising: this is the RSSI from before
+            # A connected base stops advertising: this is the RSSI from before
             # the connection, or from a proxy that still hears it.
             self.rssi = info.rssi
         try:
@@ -137,7 +140,7 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
                 )
             )
             # Until the first real value, every tick: right after connecting
-            # the probe answers with zeros.
+            # the base answers with zeros.
             if self._tick % BATTERY_EVERY == 0 or self.data.values.get("battery") is None:
                 await self._read_battery()
             if self._tick % BATTERY_EVERY == 0:
@@ -148,7 +151,7 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
                 # Inside the grace: keep the last values, try again next tick.
                 _LOGGER.debug("MEATER %s: %s; retrying", self.address, err)
                 return self.data
-            raise UpdateFailed(f"probe not reachable: {err}") from err
+            raise UpdateFailed(f"base not reachable: {err}") from err
         return self.data
 
     async def _connect(self) -> None:
@@ -157,8 +160,8 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         )
         if device is None:
             raise BleakNotFoundError(
-                "not advertising to any connectable adapter or proxy "
-                "(in its charger, out of range, or held by the MEATER app)"
+                "base not advertising to any connectable adapter or proxy "
+                "(out of range, battery out, or held by the MEATER app)"
             )
         client = await establish_connection(
             BleakClientWithServiceCache,
@@ -174,7 +177,7 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         try:
             await client.start_notify(MEATER_CHAR_TEMPERATURE, self._on_temperature)
         except ERRORS:
-            # Free the probe's only connection slot, or every retry fails.
+            # Free the base's only connection slot, or every retry fails.
             with contextlib.suppress(*ERRORS):
                 await client.disconnect()
             raise
@@ -284,7 +287,7 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
                 await client.disconnect()
 
     async def async_shutdown(self) -> None:
-        """Release the probe so the MEATER app can have it."""
+        """Release the base so the MEATER app can have it."""
         await super().async_shutdown()
         await self._drop()
 

@@ -79,7 +79,7 @@ class AnovaConnected(AnovaEntity, BinarySensorEntity):
 
 
 class MeaterConnected(MeaterEntity, BinarySensorEntity):
-    """On while Home Assistant holds the connection to the probe."""
+    """On while Home Assistant holds the connection to the base."""
 
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_entity_category = EntityCategory.DIAGNOSTIC

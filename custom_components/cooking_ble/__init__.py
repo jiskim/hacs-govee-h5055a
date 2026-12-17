@@ -2,7 +2,7 @@
 
 - Govee H5055A BBQ thermometer: decoded from passive advertisements.
 - Anova Precision Cooker (classic Bluetooth model): polled over a connection.
-- MEATER 2 Plus probe: held on one persistent connection.
+- MEATER 2 Plus: one persistent connection to its base, which relays the probe.
 """
 
 from __future__ import annotations
@@ -102,9 +102,9 @@ async def _setup_anova(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
 
 
 async def _setup_meater(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
-    """Connect to the probe; it may be in its charger, so a failed first try is fine.
+    """Connect to the base; it may be out of range, so a failed first try is fine.
 
-    The coordinator disconnects on unload (async_shutdown), freeing the probe
+    The coordinator disconnects on unload (async_shutdown), freeing the base
     for the MEATER app.
     """
     coordinator = MeaterCoordinator(hass, entry)

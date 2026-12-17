@@ -37,7 +37,7 @@ MEATER_CHAR_PROBE_RSSI = "370aabe7-4837-4bee-aadc-cd1836dbce53"
 MEATER_CHAR_CHIP_TEMPERATURE = "bb9b2404-fcfb-4b73-8acd-b1b08da3749d"
 # Left in entry.data by v1.3.x, removed on setup.
 CONF_MEATER_CHARGER = "charger_address"
-# Read this often to keep the link busy: the probe drops an idle one in ~12 s.
+# Read this often to keep the link busy: the base drops an idle one in ~12 s.
 MEATER_KEEPALIVE_INTERVAL = timedelta(seconds=5)
 # Keep showing the last values this long after a drop while reconnecting.
 MEATER_GRACE = timedelta(seconds=90)

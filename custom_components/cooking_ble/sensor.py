@@ -437,7 +437,9 @@ class MeaterLastSeen(MeaterEntity, LastSeenSensor):
 
 
 class MeaterSignalStrength(MeaterEntity, SignalStrengthSensor):
-    """Signal strength from the probe's last advertisement (it stops while connected)."""
+    """Base to Home Assistant, from the base's last advertisement (it stops while connected)."""
+
+    _attr_translation_key = "base_signal"
 
     @property
     def native_value(self) -> int | None:

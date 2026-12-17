@@ -10,23 +10,24 @@ integrations get wrong or don't support:
   service `FFE0`). Not the Wi-Fi models (use the core `anova` integration) and
   not the Nano. The cooker accepts one connection at a time, so this connects
   every 30 s, reads, and disconnects, leaving gaps for the Anova app.
-- **MEATER 2 Plus** probe. Held on one persistent connection (it drops idle
-  links and can stop advertising after a drop until it goes back in its
-  charger), so **the MEATER app cannot see the probe while this is connected**.
-  Disable the config entry to hand the probe back to the app. What this
-  connects to is the kit's "Plus" relay (Apption device type `0x70`), which
-  serves the probe's temperatures plus its own battery, the probe's link
-  state and signal. The bare probe radio (`MEATER2`, type `0x10`) only talks
-  to the Plus and is never offered. The advertisements carry a device type
-  and serial number, no battery.
+- **MEATER 2 Plus**. Home Assistant connects to the **base** (the charger),
+  never to the probe: the base is the kit's "Plus" relay (Apption device type
+  `0x70`, it calls itself `MEATER+`). It keeps its own link to the probe and
+  serves the probe's temperatures and battery, plus its own AAA battery, the
+  probe's link state and signal. The bare probe radio (`MEATER2`, type
+  `0x10`) only talks to the base and is never offered. The connection is held
+  open (the base drops idle links), so **the MEATER app cannot see the kit
+  while this is connected**: disable the config entry to hand it back.
+  Place the base between the grill and a Bluetooth proxy: the base must
+  reach a proxy, the probe only the base.
 
 ## Install (HACS)
 
 HACS → ⋮ → Custom repositories → add this repo as type *Integration*,
 install **Cooking BLE**, restart Home Assistant. Devices are discovered
 automatically, or add them under Settings → Devices & services.
-Take a MEATER probe out of its charger first; through a proxy it is often
-listed by address only.
+A MEATER base is often listed by address only through a proxy (its name
+rides in a scan response that proxies drop).
 
 Ignore the H5055A in `govee_ble` so its broken entities go away.
 
@@ -49,15 +50,15 @@ Ignore the H5055A in `govee_ble` so its broken entities go away.
 | MEATER | Internal | °F by default, coldest of the five in-meat sensors (what the app shows) |
 | MEATER | Ambient | handle sensor |
 | MEATER | Sensor 1 – 5 | disabled by default; 1 is the tip |
-| MEATER | Battery | diagnostic |
-| MEATER | Connectivity | diagnostic, on while Home Assistant holds the connection |
+| MEATER | Battery | diagnostic, the probe's |
+| MEATER | Connectivity | diagnostic, on while Home Assistant holds the connection to the base |
 | MEATER | Last seen | diagnostic, time of the last reading (1-minute steps, kept across restarts) |
-| MEATER | Signal strength | diagnostic, from its last advertisement (it stops advertising while connected) |
+| MEATER | Base signal | diagnostic, base to Home Assistant, from its last advertisement (it stops advertising while connected) |
 | MEATER | Raw packet / Raw battery | diagnostic, disabled by default |
-| MEATER | Charger battery | diagnostic, the Plus's own battery as the MEATER app reads it (Raw charger battery: disabled) |
+| MEATER | Charger battery | diagnostic, the base's AAA as its firmware reports it (same as the MEATER app; a fresh alkaline reads 85 %). Raw charger battery: disabled |
 | MEATER | Probe link | diagnostic: connected, in charger, asleep, upside down, firmware update… |
-| MEATER | Probe signal | diagnostic, the probe's signal at the Plus |
-| MEATER | Chip temperature | diagnostic, disabled by default |
+| MEATER | Probe signal | diagnostic, the probe's signal at the base |
+| MEATER | Chip temperature | diagnostic, inside the base, disabled by default |
 
 Entities keep their last value for 90 s after a drop while it reconnects.
 
