@@ -2,6 +2,7 @@
 
 - Govee H5055A BBQ thermometer: decoded from passive advertisements.
 - Anova Precision Cooker (classic Bluetooth model): polled over a connection.
+- MEATER 2 Plus probe: held on one persistent connection.
 """
 
 from __future__ import annotations
@@ -20,8 +21,16 @@ from homeassistant.util import dt as dt_util
 
 from .anova_client import AnovaClient
 from .anova_coordinator import AnovaCoordinator
-from .const import CONF_MODEL, DOMAIN, H5055A_MANUFACTURER_ID, MODEL_ANOVA, SIGNAL_UPDATE
+from .const import (
+    CONF_MODEL,
+    DOMAIN,
+    H5055A_MANUFACTURER_ID,
+    MODEL_ANOVA,
+    MODEL_MEATER,
+    SIGNAL_UPDATE,
+)
 from .h5055a import parse
+from .meater_coordinator import MeaterCoordinator
 
 PLATFORMS = {
     MODEL_ANOVA: [
@@ -30,6 +39,7 @@ PLATFORMS = {
         Platform.SENSOR,
         Platform.SWITCH,
     ],
+    MODEL_MEATER: [Platform.BINARY_SENSOR, Platform.SENSOR],
 }
 DEFAULT_PLATFORMS = [Platform.BINARY_SENSOR, Platform.SENSOR]
 
@@ -56,7 +66,7 @@ class H5055AData:
         )
 
 
-type CookingConfigEntry = ConfigEntry[H5055AData | AnovaCoordinator]
+type CookingConfigEntry = ConfigEntry[H5055AData | AnovaCoordinator | MeaterCoordinator]
 
 
 def _platforms(entry: ConfigEntry) -> list[Platform]:
@@ -65,8 +75,11 @@ def _platforms(entry: ConfigEntry) -> list[Platform]:
 
 async def async_setup_entry(hass: HomeAssistant, entry: CookingConfigEntry) -> bool:
     """Set up one device."""
-    if entry.data.get(CONF_MODEL) == MODEL_ANOVA:
+    model = entry.data.get(CONF_MODEL)
+    if model == MODEL_ANOVA:
         await _setup_anova(hass, entry)
+    elif model == MODEL_MEATER:
+        await _setup_meater(hass, entry)
     else:
         _setup_h5055a(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, _platforms(entry))
@@ -84,6 +97,17 @@ async def _setup_anova(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
     The entities stay unavailable until a poll finds it in range.
     """
     coordinator = AnovaCoordinator(hass, entry, AnovaClient())
+    await coordinator.async_refresh()
+    entry.runtime_data = coordinator
+
+
+async def _setup_meater(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
+    """Connect to the probe; it may be in its charger, so a failed first try is fine.
+
+    The coordinator disconnects on unload (async_shutdown), freeing the probe
+    for the MEATER app.
+    """
+    coordinator = MeaterCoordinator(hass, entry)
     await coordinator.async_refresh()
     entry.runtime_data = coordinator
 

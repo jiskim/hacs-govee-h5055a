@@ -10,12 +10,19 @@ integrations get wrong or don't support:
   service `FFE0`). Not the Wi-Fi models (use the core `anova` integration) and
   not the Nano. The cooker accepts one connection at a time, so this connects
   every 30 s, reads, and disconnects, leaving gaps for the Anova app.
+- **MEATER 2 Plus** probe. Held on one persistent connection (it drops idle
+  links and can stop advertising after a drop until it goes back in its
+  charger), so **the MEATER app cannot see the probe while this is connected**.
+  Disable the config entry to hand the probe back to the app. The charger
+  (`MEATER2`) is ignored: it has no temperatures.
 
 ## Install (HACS)
 
 HACS → ⋮ → Custom repositories → add this repo as type *Integration*,
 install **Cooking BLE**, restart Home Assistant. Devices are discovered
 automatically, or add them under Settings → Devices & services.
+Take a MEATER probe out of its charger first; through a proxy it is often
+listed by address only.
 
 Ignore the H5055A in `govee_ble` so its broken entities go away.
 
@@ -35,8 +42,18 @@ Ignore the H5055A in `govee_ble` so its broken entities go away.
 | Anova | Connectivity | diagnostic, on while polls reach the cooker |
 | Anova | Signal strength | diagnostic, dBm at the last poll |
 | Anova | Last seen | diagnostic, time it last answered (1-minute steps, kept across restarts) |
+| MEATER | Internal | °F by default, coldest of the five in-meat sensors (what the app shows) |
+| MEATER | Ambient | handle sensor |
+| MEATER | Sensor 1 – 5 | disabled by default; 1 is the tip |
+| MEATER | Battery | diagnostic |
+| MEATER | Connectivity | diagnostic, on while Home Assistant holds the connection |
+| MEATER | Last seen | diagnostic, time of the last reading (1-minute steps, kept across restarts) |
+| MEATER | Signal strength | diagnostic, from its last advertisement (it stops advertising while connected) |
+| MEATER | Raw packet / Raw battery | diagnostic, disabled by default |
 
-See `h5055a.py` and `anova_client.py` for the protocols.
+Entities keep their last value for 90 s after a drop while it reconnects.
+
+See `h5055a.py`, `anova_client.py` and `meater.py` for the protocols.
 
 ## Credits
 
@@ -56,3 +73,10 @@ community reverse engineering — no code was copied, but these documented it:
 
 The "flush the line after connecting" workaround in `anova_client.py` is our
 own: it fixes "Invalid Command" answers after quick reconnects.
+
+The MEATER 2 Plus layout (12-byte temperature notification, six signed
+little-endian int16 in 1/32 °C; battery % in byte 0 of its characteristic) and
+the keepalive need come from
+[Emkraan/homeassistant-meater](https://github.com/Emkraan/homeassistant-meater)
+and [yyrliu/meater-pro-display](https://github.com/yyrliu/meater-pro-display) —
+no code copied.

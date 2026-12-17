@@ -1,4 +1,4 @@
-"""Sensors: Govee H5055A probes and the Anova water temperature."""
+"""Sensors: Govee H5055A probes, the Anova water temperature, the MEATER 2 Plus."""
 
 from __future__ import annotations
 
@@ -24,7 +24,16 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import CookingConfigEntry, H5055AData
 from .anova_entity import AnovaEntity
-from .const import CONF_MODEL, LAST_SEEN_STEP, MODEL_ANOVA, SIGNAL_STEP, SIGNAL_UPDATE
+from .const import (
+    CONF_MODEL,
+    LAST_SEEN_STEP,
+    MODEL_ANOVA,
+    MODEL_MEATER,
+    SIGNAL_STEP,
+    SIGNAL_UPDATE,
+)
+from .meater_coordinator import MeaterCoordinator
+from .meater_entity import MeaterEntity
 
 
 def _probe(n: int) -> SensorEntityDescription:
@@ -57,6 +66,58 @@ DESCRIPTIONS = (
 )
 
 
+def _meater_temperature(
+    key: str, enabled: bool = True, **kwargs: object
+) -> SensorEntityDescription:
+    # Cooking temperatures: degF by default, the user's convention.
+    return SensorEntityDescription(
+        key=key,
+        translation_key=kwargs.pop("translation_key", key),
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_unit_of_measurement=UnitOfTemperature.FAHRENHEIT,
+        suggested_display_precision=1,
+        entity_registry_enabled_default=enabled,
+        **kwargs,
+    )
+
+
+MEATER_DESCRIPTIONS = (
+    _meater_temperature("internal"),
+    _meater_temperature("ambient"),
+    # Sensor 1 is the tip; the others run up the shaft. Internal is their minimum.
+    *(
+        _meater_temperature(
+            f"sensor_{n}",
+            enabled=False,
+            translation_key="sensor",
+            translation_placeholders={"sensor": str(n)},
+        )
+        for n in range(1, 6)
+    ),
+    SensorEntityDescription(
+        key="battery",
+        device_class=SensorDeviceClass.BATTERY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SensorEntityDescription(
+        key="raw",
+        translation_key="raw",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key="raw_battery",
+        translation_key="raw_battery",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: CookingConfigEntry,
@@ -70,6 +131,16 @@ async def async_setup_entry(
                 AnovaWaterTemperature(coordinator, "water_temperature"),
                 AnovaLastSeen(coordinator, "last_seen"),
                 AnovaSignalStrength(coordinator, "signal_strength"),
+            ]
+        )
+        return
+    if entry.data.get(CONF_MODEL) == MODEL_MEATER:
+        coordinator = entry.runtime_data
+        async_add_entities(
+            [
+                *(MeaterSensor(coordinator, d) for d in MEATER_DESCRIPTIONS),
+                MeaterLastSeen(coordinator, "last_seen"),
+                MeaterSignalStrength(coordinator, "signal_strength"),
             ]
         )
         return
@@ -284,6 +355,48 @@ class H5055ASignalStrength(SignalStrengthSensor):
 
 class AnovaSignalStrength(AnovaEntity, SignalStrengthSensor):
     """Signal strength of the cooker at the last successful poll."""
+
+    @property
+    def native_value(self) -> int | None:
+        return self.coordinator.rssi
+
+
+class MeaterSensor(MeaterEntity, SensorEntity):
+    """One value decoded from the probe."""
+
+    def __init__(
+        self, coordinator: MeaterCoordinator, description: SensorEntityDescription
+    ) -> None:
+        super().__init__(coordinator, description.key)
+        self.entity_description = description
+
+    @property
+    def available(self) -> bool:
+        return super().available and self.native_value is not None
+
+    @property
+    def native_value(self) -> float | int | str | None:
+        return self.coordinator.data.values.get(self.entity_description.key)
+
+
+class MeaterLastSeen(MeaterEntity, LastSeenSensor):
+    """Time of the probe's last temperature reading."""
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    def _seen_at(self) -> datetime | None:
+        return self.coordinator.last_seen
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        if self._advance():
+            self.async_write_ha_state()
+
+
+class MeaterSignalStrength(MeaterEntity, SignalStrengthSensor):
+    """Signal strength from the probe's last advertisement (it stops while connected)."""
 
     @property
     def native_value(self) -> int | None:

@@ -13,7 +13,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from . import CookingConfigEntry, H5055AData
 from .anova_entity import AnovaEntity
-from .const import CONF_MODEL, MODEL_ANOVA, SIGNAL_UPDATE
+from .const import CONF_MODEL, MODEL_ANOVA, MODEL_MEATER, SIGNAL_UPDATE
+from .meater_entity import MeaterEntity
 
 
 async def async_setup_entry(
@@ -24,6 +25,8 @@ async def async_setup_entry(
     """Set up the connectivity sensor."""
     if entry.data.get(CONF_MODEL) == MODEL_ANOVA:
         async_add_entities([AnovaConnected(entry.runtime_data, "connected")])
+    elif entry.data.get(CONF_MODEL) == MODEL_MEATER:
+        async_add_entities([MeaterConnected(entry.runtime_data, "connected")])
     else:
         async_add_entities([H5055AConnected(entry.runtime_data)])
 
@@ -73,3 +76,18 @@ class AnovaConnected(AnovaEntity, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return self.coordinator.last_update_success and self.coordinator.data is not None
+
+
+class MeaterConnected(MeaterEntity, BinarySensorEntity):
+    """On while Home Assistant holds the connection to the probe."""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def available(self) -> bool:
+        return True
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.connected

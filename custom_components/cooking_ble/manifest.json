@@ -11,6 +11,14 @@
       "local_name": "Anova",
       "service_uuid": "0000ffe0-0000-1000-8000-00805f9b34fb",
       "connectable": true
+    },
+    {
+      "service_uuid": "c9e2746c-59f1-4e54-a0dd-e1e54555cf8b",
+      "connectable": true
+    },
+    {
+      "local_name": "meater2",
+      "connectable": true
     }
   ],
   "codeowners": ["@jiskim"],
@@ -21,5 +29,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/jiskim/hacs-govee-h5055a/issues",
   "requirements": [],
-  "version": "1.1.1"
+  "version": "1.2.0"
 }

@@ -14,8 +14,8 @@
     },
     "abort": {
       "already_configured": "Device is already configured",
-      "no_devices_found": "No supported device advertising right now. Turn it on (and close the Anova app) and try again.",
-      "not_supported": "This is not a Govee H5055A or a classic Bluetooth Anova Precision Cooker."
+      "no_devices_found": "No supported device advertising right now. Turn it on, take a MEATER probe out of its charger, close the Anova or MEATER app, and try again.",
+      "not_supported": "This is not a Govee H5055A, a classic Bluetooth Anova Precision Cooker or a MEATER 2 Plus probe."
     }
   },
   "entity": {
@@ -31,6 +31,18 @@
       },
       "water_temperature": {
         "name": "Water temperature"
+      },
+      "internal": {
+        "name": "Internal"
+      },
+      "ambient": {
+        "name": "Ambient"
+      },
+      "sensor": {
+        "name": "Sensor {sensor}"
+      },
+      "raw_battery": {
+        "name": "Raw battery"
       }
     },
     "number": {

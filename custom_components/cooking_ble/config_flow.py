@@ -20,8 +20,15 @@ from .const import (
     DOMAIN,
     H5055A_MANUFACTURER_ID,
     H5055A_SERVICE_UUID,
+    MEATER_CHARGER_NAME,
+    MEATER_CHARGER_SERVICE_UUID,
+    MEATER_LOCAL_NAME,
+    MEATER_MANUFACTURER_ID,
+    MEATER_ORIGINAL_SERVICE_UUID,
+    MEATER_SERVICE_UUID,
     MODEL_ANOVA,
     MODEL_H5055A,
+    MODEL_MEATER,
 )
 from .h5055a import parse
 
@@ -37,12 +44,42 @@ def _model(info: BluetoothServiceInfoBleak) -> str | None:
         return MODEL_H5055A
     if info.name == ANOVA_LOCAL_NAME and ANOVA_SERVICE_UUID in info.service_uuids:
         return MODEL_ANOVA
+    if _is_meater_probe(info):
+        return MODEL_MEATER
     return None
 
 
+def _is_meater_probe(info: BluetoothServiceInfoBleak) -> bool:
+    """A MEATER 2 Plus probe, not its charger and not an original MEATER.
+
+    Through a proxy the probe often shows only the Apption Labs manufacturer
+    data: its name and service UUID ride in the scan response, which arrives
+    late or not at all. The charger looks the same until its name or service
+    arrives, so the manual picker may briefly list it too.
+    """
+    uuids = set(info.service_uuids)
+    if (
+        info.name == MEATER_CHARGER_NAME
+        or MEATER_CHARGER_SERVICE_UUID in uuids
+        or MEATER_ORIGINAL_SERVICE_UUID in uuids
+    ):
+        return False
+    return (
+        MEATER_SERVICE_UUID in uuids
+        or info.name == MEATER_LOCAL_NAME
+        or MEATER_MANUFACTURER_ID in info.manufacturer_data
+    )
+
+
+TITLES = {
+    MODEL_H5055A: "Govee H5055A",
+    MODEL_ANOVA: "Anova",
+    MODEL_MEATER: "MEATER 2 Plus",
+}
+
+
 def _title(model: str, address: str) -> str:
-    suffix = address[-5:].replace(":", "")
-    return f"Govee H5055A {suffix}" if model == MODEL_H5055A else f"Anova {suffix}"
+    return f"{TITLES[model]} {address[-5:].replace(':', '')}"
 
 
 class CookingConfigFlow(ConfigFlow, domain=DOMAIN):
