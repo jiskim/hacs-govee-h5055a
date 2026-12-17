@@ -16,6 +16,7 @@ from homeassistant.const import CONF_ADDRESS
 from .const import (
     ANOVA_LOCAL_NAME,
     ANOVA_SERVICE_UUID,
+    CONF_MEATER_CHARGER,
     CONF_MODEL,
     DOMAIN,
     H5055A_MANUFACTURER_ID,
@@ -55,7 +56,7 @@ def _is_meater_probe(info: BluetoothServiceInfoBleak) -> bool:
     Through a proxy the probe often shows only the Apption Labs manufacturer
     data: its name and service UUID ride in the scan response, which arrives
     late or not at all. The charger looks the same until its name or service
-    arrives, so the manual picker may briefly list it too.
+    arrives; the flow sorts that out with _probably_charger.
     """
     uuids = set(info.service_uuids)
     if (
@@ -68,6 +69,13 @@ def _is_meater_probe(info: BluetoothServiceInfoBleak) -> bool:
         MEATER_SERVICE_UUID in uuids
         or info.name == MEATER_LOCAL_NAME
         or MEATER_MANUFACTURER_ID in info.manufacturer_data
+    )
+
+
+def _names_itself_probe(info: BluetoothServiceInfoBleak) -> bool:
+    """The probe's own name ("meater2", or "MEATER+" as habluetooth saw it) or service."""
+    return MEATER_SERVICE_UUID in info.service_uuids or (
+        info.name.lower().startswith("meater") and info.name != MEATER_CHARGER_NAME
     )
 
 
@@ -92,13 +100,32 @@ class CookingConfigFlow(ConfigFlow, domain=DOMAIN):
         self._discovered: dict[str, str] = {}
         self._models: dict[str, str] = {}
 
+    def _probably_charger(self, model: str, info: BluetoothServiceInfoBleak) -> bool:
+        """A nameless Apption device is the charger once a probe is set up.
+
+        On 2026-12-17 the charger, advertising without its name, was offered
+        and added as a second probe. One probe per kit: if a MEATER probe is
+        configured, or this address is already some probe's charger, only a
+        device that names itself a probe counts as one.
+        """
+        if model != MODEL_MEATER or _names_itself_probe(info):
+            return False
+        entries = self._async_current_entries(include_ignore=False)
+        return any(
+            e.data.get(CONF_MODEL) == MODEL_MEATER
+            and e.unique_id != info.address
+            for e in entries
+        ) or any(e.data.get(CONF_MEATER_CHARGER) == info.address for e in entries)
+
     async def async_step_bluetooth(
         self, discovery_info: BluetoothServiceInfoBleak
     ) -> ConfigFlowResult:
         """Handle a device found by the bluetooth integration."""
         await self.async_set_unique_id(discovery_info.address)
         self._abort_if_unique_id_configured()
-        if (model := _model(discovery_info)) is None:
+        if (model := _model(discovery_info)) is None or self._probably_charger(
+            model, discovery_info
+        ):
             return self.async_abort(reason="not_supported")
         self._model = model
         self.context["title_placeholders"] = {
@@ -134,7 +161,11 @@ class CookingConfigFlow(ConfigFlow, domain=DOMAIN):
 
         current = self._async_current_ids(include_ignore=False)
         for info in async_discovered_service_info(self.hass, connectable=False):
-            if info.address in current or (model := _model(info)) is None:
+            if (
+                info.address in current
+                or (model := _model(info)) is None
+                or self._probably_charger(model, info)
+            ):
                 continue
             self._discovered[info.address] = _title(model, info.address)
             self._models[info.address] = model

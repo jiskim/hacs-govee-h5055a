@@ -16,7 +16,9 @@ integrations get wrong or don't support:
   Disable the config entry to hand the probe back to the app. The charger
   (`MEATER2`) is never connected to (it has no temperatures and refuses
   connections), but its battery is read passively and shown on the probe's
-  device. It is picked up automatically the first time it advertises.
+  device. It is picked up automatically the first time it advertises. Once a
+  probe is set up, a nameless Apption Labs device is taken to be its charger
+  and never offered as a second probe.
 
 ## Install (HACS)
 
@@ -52,7 +54,7 @@ Ignore the H5055A in `govee_ble` so its broken entities go away.
 | MEATER | Last seen | diagnostic, time of the last reading (1-minute steps, kept across restarts) |
 | MEATER | Signal strength | diagnostic, from its last advertisement (it stops advertising while connected) |
 | MEATER | Raw packet / Raw battery | diagnostic, disabled by default |
-| MEATER | Charger battery | diagnostic, from the charger's advertisement; **unverified** decode (last manufacturer byte) |
+| MEATER | Charger battery | diagnostic, from the charger's advertisement; **unverified** decode (last manufacturer byte). The charger only advertises for a while after the probe comes out or goes in, then sleeps: the last value is kept and restored after restarts |
 | MEATER | Charger raw advertisement | diagnostic, disabled by default |
 
 Entities keep their last value for 90 s after a drop while it reconnects.

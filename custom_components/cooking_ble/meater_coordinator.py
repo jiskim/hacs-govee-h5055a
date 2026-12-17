@@ -81,9 +81,10 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         self._tick = 0
         self._warned_payload = False
         # The probe's charger, heard passively; adopted the first time it advertises.
+        # It runs on a battery and advertises only for a while (seen: ~15 min after
+        # the probe left it), then sleeps, so its values are kept, never expired.
         self.charger_address: str | None = entry.data.get(CONF_MEATER_CHARGER)
         self.charger_values: dict[str, int | str | None] = {}
-        self.charger_available = False
 
     @property
     def connected(self) -> bool:
@@ -247,8 +248,7 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
             raw = info.manufacturer_data.get(MEATER_MANUFACTURER_ID)
             if raw is None:
                 return
-            changed = not self.charger_available or self.charger_values.get("raw") != raw.hex()
-            self.charger_available = True
+            changed = self.charger_values.get("raw") != raw.hex()
             self.charger_values = {
                 "battery": parse_charger_battery(raw),
                 "raw": raw.hex(),
@@ -266,9 +266,7 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
                 bluetooth.BluetoothScanningMode.PASSIVE,
             )
         )
-        if self.charger_address:
-            self._track_charger_unavailable()
-        else:
+        if not self.charger_address:
             # Heard before setup (its name and service are merged in by now).
             seen = [
                 info
@@ -303,23 +301,6 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         self.charger_address = address
         self.hass.config_entries.async_update_entry(
             entry, data={**entry.data, CONF_MEATER_CHARGER: address}
-        )
-        self._track_charger_unavailable()
-
-    @callback
-    def _track_charger_unavailable(self) -> None:
-        entry = self.config_entry
-        assert entry is not None and self.charger_address is not None
-
-        @callback
-        def _gone(_info: bluetooth.BluetoothServiceInfoBleak) -> None:
-            self.charger_available = False
-            self.async_update_listeners()
-
-        entry.async_on_unload(
-            bluetooth.async_track_unavailable(
-                self.hass, _gone, self.charger_address, connectable=False
-            )
         )
 
     async def async_shutdown(self) -> None:

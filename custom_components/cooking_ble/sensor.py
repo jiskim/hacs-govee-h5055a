@@ -423,20 +423,37 @@ class MeaterSignalStrength(MeaterEntity, SignalStrengthSensor):
         return self.coordinator.rssi
 
 
-class MeaterChargerSensor(MeaterEntity, SensorEntity):
-    """A value from the charger's advertisements, shown on the probe's device."""
+class MeaterChargerSensor(MeaterEntity, RestoreSensor):
+    """A value from the charger's advertisements, shown on the probe's device.
+
+    The charger sleeps between wake-ups, so the last value is kept (and
+    restored after a restart) instead of going unavailable.
+    """
 
     def __init__(
         self, coordinator: MeaterCoordinator, description: SensorEntityDescription
     ) -> None:
         super().__init__(coordinator, f"charger_{description.key}")
         self.entity_description = description
+        self._attr_native_value: int | str | None = None
 
     @property
     def available(self) -> bool:
         # Independent of the probe's connection: the charger is heard passively.
-        return self.coordinator.charger_available and self.native_value is not None
+        return self.native_value is not None
 
-    @property
-    def native_value(self) -> int | str | None:
-        return self.coordinator.charger_values.get(self.entity_description.key)
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (last := await self.async_get_last_sensor_data()) is not None:
+            self._attr_native_value = last.native_value
+        self._take_latest()
+
+    def _take_latest(self) -> None:
+        value = self.coordinator.charger_values.get(self.entity_description.key)
+        if value is not None:
+            self._attr_native_value = value
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._take_latest()
+        self.async_write_ha_state()
