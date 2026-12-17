@@ -17,16 +17,23 @@ Two characteristics in the probe's service (c9e2746c-...):
 The original MEATER / MEATER+ use the same characteristics with a 6-byte
 temperature payload and a different encoding; they are not decoded here.
 
-The charger advertises on its own as "MEATER2" (service dcbb67ca-...) and has
-no temperatures: it is never a connection target (it refuses with ATT 0x0e).
-It runs on a battery. Its Apption Labs manufacturer data is 9 bytes that stay
-the same for hours: 8 that look like an id, then 0x64 = 100. That last byte
-is taken as its battery % - UNVERIFIED until we see it move. The probe's own
-advertisement has the same shape but ends in 0x9a at 100 %, so on the probe
-the last byte is not the battery.
+What the MEATER app (5.1.0) shows about the kit:
+
+    Apption Labs manufacturer data is [device type][8-byte serial, LE]; it
+    carries no battery. The device we connect to is type 0x70,
+    SECOND_GENERATION_PLUS (it names itself "MEATER+"): a relay that holds the
+    probe's own radio ("MEATER2", type 0x10, service dcbb67ca-...) and serves
+    its temperatures. The app never connects to the bare probe radio either.
+
+    On the same link the app also reads:
+    Plus battery   22db81c4-...  1 byte % (or 3 bytes, % first); >100 = invalid
+    probe state    e03c6ccc-...  byte 0: whether the probe is linked to the Plus
+    probe RSSI     370aabe7-...  1 signed byte in dBm, 127 = none
+    chip temp.     bb9b2404-...  int16 LE, 1/32 degC
 
 Layout from the community decode in Emkraan/homeassistant-meater and
-yyrliu/meater-pro-display; no code copied.
+yyrliu/meater-pro-display, the rest from reading the MEATER app's Bluetooth
+code; no code copied.
 """
 
 from __future__ import annotations
@@ -61,11 +68,49 @@ def parse_battery(data: bytes) -> int | None:
     return min(100, data[0])
 
 
-CHARGER_ADV_LEN = 9
-
-
-def parse_charger_battery(data: bytes) -> int | None:
-    """Charger battery % from its manufacturer data (unverified), or None."""
-    if len(data) != CHARGER_ADV_LEN or data[-1] > 100:
+def parse_plus_battery(data: bytes) -> int | None:
+    """The Plus's own battery in %, or None."""
+    if len(data) not in (1, 3) or data[0] > 100:
         return None
-    return data[-1]
+    return data[0]
+
+
+# Probe link states, as the app numbers them; 16 and up are firmware updates.
+PROBE_STATES = {
+    0: "connected",
+    1: "disconnected",
+    2: "not_paired",
+    3: "fetching_cook_setup",
+    4: "clearing_history",
+    7: "battery_shutdown",
+    8: "in_charger",
+    9: "upside_down",
+    10: "no_probe_sleep",
+    11: "no_cook_sleep",
+}
+PROBE_STATE_UPDATING = "firmware_update"
+PROBE_STATE_OPTIONS = [*PROBE_STATES.values(), PROBE_STATE_UPDATING]
+
+
+def parse_probe_state(data: bytes) -> str | None:
+    """How the probe is linked to the Plus, or None if unknown."""
+    if not data:
+        return None
+    if data[0] >= 16:
+        return PROBE_STATE_UPDATING
+    return PROBE_STATES.get(data[0])
+
+
+def parse_probe_rssi(data: bytes) -> int | None:
+    """The probe's signal at the Plus in dBm, or None when it has none."""
+    if len(data) != 1:
+        return None
+    value = struct.unpack("b", data)[0]
+    return None if value == 127 else value
+
+
+def parse_chip_temperature(data: bytes) -> float | None:
+    """The Plus's chip temperature in degC, or None."""
+    if len(data) < 2:
+        return None
+    return round(struct.unpack_from("<h", data)[0] / 32, 2)

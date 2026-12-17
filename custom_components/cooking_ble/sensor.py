@@ -33,6 +33,7 @@ from .const import (
     SIGNAL_UPDATE,
 )
 from .meater_coordinator import MeaterCoordinator
+from .meater import PROBE_STATE_OPTIONS
 from .meater_entity import MeaterEntity
 
 
@@ -115,13 +116,9 @@ MEATER_DESCRIPTIONS = (
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
     ),
-)
-
-
-CHARGER_DESCRIPTIONS = (
-    # Unverified decode (see meater.py): kept visible so a change gets noticed.
+    # Read from the Plus on the same link, as the MEATER app does (see meater.py).
     SensorEntityDescription(
-        key="battery",
+        key="charger_battery",
         translation_key="charger_battery",
         device_class=SensorDeviceClass.BATTERY,
         state_class=SensorStateClass.MEASUREMENT,
@@ -129,8 +126,33 @@ CHARGER_DESCRIPTIONS = (
         entity_category=EntityCategory.DIAGNOSTIC,
     ),
     SensorEntityDescription(
-        key="raw",
-        translation_key="charger_raw",
+        key="raw_charger_battery",
+        translation_key="raw_charger_battery",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key="probe_state",
+        translation_key="probe_state",
+        device_class=SensorDeviceClass.ENUM,
+        options=PROBE_STATE_OPTIONS,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SensorEntityDescription(
+        key="probe_rssi",
+        translation_key="probe_rssi",
+        device_class=SensorDeviceClass.SIGNAL_STRENGTH,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SensorEntityDescription(
+        key="chip_temperature",
+        translation_key="chip_temperature",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        suggested_display_precision=1,
         entity_category=EntityCategory.DIAGNOSTIC,
         entity_registry_enabled_default=False,
     ),
@@ -160,7 +182,6 @@ async def async_setup_entry(
                 *(MeaterSensor(coordinator, d) for d in MEATER_DESCRIPTIONS),
                 MeaterLastSeen(coordinator, "last_seen"),
                 MeaterSignalStrength(coordinator, "signal_strength"),
-                *(MeaterChargerSensor(coordinator, d) for d in CHARGER_DESCRIPTIONS),
             ]
         )
         return
@@ -421,39 +442,3 @@ class MeaterSignalStrength(MeaterEntity, SignalStrengthSensor):
     @property
     def native_value(self) -> int | None:
         return self.coordinator.rssi
-
-
-class MeaterChargerSensor(MeaterEntity, RestoreSensor):
-    """A value from the charger's advertisements, shown on the probe's device.
-
-    The charger sleeps between wake-ups, so the last value is kept (and
-    restored after a restart) instead of going unavailable.
-    """
-
-    def __init__(
-        self, coordinator: MeaterCoordinator, description: SensorEntityDescription
-    ) -> None:
-        super().__init__(coordinator, f"charger_{description.key}")
-        self.entity_description = description
-        self._attr_native_value: int | str | None = None
-
-    @property
-    def available(self) -> bool:
-        # Independent of the probe's connection: the charger is heard passively.
-        return self.native_value is not None
-
-    async def async_added_to_hass(self) -> None:
-        await super().async_added_to_hass()
-        if (last := await self.async_get_last_sensor_data()) is not None:
-            self._attr_native_value = last.native_value
-        self._take_latest()
-
-    def _take_latest(self) -> None:
-        value = self.coordinator.charger_values.get(self.entity_description.key)
-        if value is not None:
-            self._attr_native_value = value
-
-    @callback
-    def _handle_coordinator_update(self) -> None:
-        self._take_latest()
-        self.async_write_ha_state()

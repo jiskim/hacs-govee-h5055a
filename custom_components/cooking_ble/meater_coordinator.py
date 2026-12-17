@@ -38,21 +38,36 @@ from homeassistant.util import dt as dt_util
 from .const import (
     CONF_MEATER_CHARGER,
     DOMAIN,
-    MEATER_CHARGER_NAME,
-    MEATER_CHARGER_SERVICE_UUID,
     MEATER_CHAR_BATTERY,
+    MEATER_CHAR_CHIP_TEMPERATURE,
+    MEATER_CHAR_PLUS_BATTERY,
+    MEATER_CHAR_PROBE_RSSI,
+    MEATER_CHAR_PROBE_STATE,
     MEATER_CHAR_TEMPERATURE,
     MEATER_GRACE,
     MEATER_KEEPALIVE_INTERVAL,
-    MEATER_MANUFACTURER_ID,
 )
-from .meater import parse_battery, parse_charger_battery, parse_temperatures
+from .meater import (
+    parse_battery,
+    parse_chip_temperature,
+    parse_plus_battery,
+    parse_probe_rssi,
+    parse_probe_state,
+    parse_temperatures,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
 READ_TIMEOUT = 5
 BATTERY_EVERY = 12  # keepalive ticks between battery reads (about a minute)
 ERRORS = (BleakError, BleakNotFoundError, TimeoutError, EOFError)
+# Read on the same link, as the MEATER app does: uuid -> (value key, decoder).
+EXTRAS = {
+    MEATER_CHAR_PLUS_BATTERY: ("charger_battery", parse_plus_battery),
+    MEATER_CHAR_PROBE_STATE: ("probe_state", parse_probe_state),
+    MEATER_CHAR_PROBE_RSSI: ("probe_rssi", parse_probe_rssi),
+    MEATER_CHAR_CHIP_TEMPERATURE: ("chip_temperature", parse_chip_temperature),
+}
 
 
 @dataclass
@@ -80,11 +95,12 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         self._client: BleakClientWithServiceCache | None = None
         self._tick = 0
         self._warned_payload = False
-        # The probe's charger, heard passively; adopted the first time it advertises.
-        # It runs on a battery and advertises only for a while (seen: ~15 min after
-        # the probe left it), then sleeps, so its values are kept, never expired.
-        self.charger_address: str | None = entry.data.get(CONF_MEATER_CHARGER)
-        self.charger_values: dict[str, int | str | None] = {}
+        if CONF_MEATER_CHARGER in entry.data:
+            # v1.3.x guessed a charger from advertisements; that decode was wrong.
+            hass.config_entries.async_update_entry(
+                entry,
+                data={k: v for k, v in entry.data.items() if k != CONF_MEATER_CHARGER},
+            )
 
     @property
     def connected(self) -> bool:
@@ -124,6 +140,8 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
             # the probe answers with zeros.
             if self._tick % BATTERY_EVERY == 0 or self.data.values.get("battery") is None:
                 await self._read_battery()
+            if self._tick % BATTERY_EVERY == 0:
+                await self._read_extras()
         except ERRORS as err:
             await self._drop()
             if self.fresh:
@@ -165,7 +183,44 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         _LOGGER.info("Connected to MEATER %s", self.address)
         with contextlib.suppress(*ERRORS):
             await client.start_notify(MEATER_CHAR_BATTERY, self._on_battery)
+        for uuid in EXTRAS:
+            with contextlib.suppress(*ERRORS):
+                await client.start_notify(uuid, self._on_extra)
         await self._read_battery()
+        await self._read_extras()
+
+    async def _read_extras(self) -> None:
+        """The Plus's battery, probe link, probe signal and chip temperature; all optional."""
+        if self._client is None:
+            return
+        changed = False
+        for uuid in EXTRAS:
+            with contextlib.suppress(*ERRORS):
+                data = await asyncio.wait_for(
+                    self._client.read_gatt_char(uuid), READ_TIMEOUT
+                )
+                changed |= self._handle_extra(uuid, bytes(data))
+        if changed:
+            self.async_update_listeners()
+
+    def _on_extra(self, sender: object, data: bytearray) -> None:
+        uuid = str(getattr(sender, "uuid", sender)).lower()
+        if uuid in EXTRAS and self._handle_extra(uuid, bytes(data)):
+            self.async_update_listeners()
+
+    def _handle_extra(self, uuid: str, raw: bytes) -> bool:
+        key, parse = EXTRAS[uuid]
+        _LOGGER.debug("MEATER %s %s %s", self.address, key, raw.hex())
+        value = parse(raw)
+        values = self.data.values
+        if key == "charger_battery":
+            values["raw_charger_battery"] = raw.hex()
+            if value is None:
+                return False  # keep the last good one
+        if values.get(key) == value:
+            return False
+        values[key] = value
+        return True
 
     async def _read_battery(self) -> None:
         """Battery is optional: a failure here must not drop a working link."""
@@ -227,81 +282,6 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         if client is not None:
             with contextlib.suppress(*ERRORS):
                 await client.disconnect()
-
-    @callback
-    def async_start_charger_listener(self) -> None:
-        """Listen to every Apption Labs advertisement for the charger.
-
-        Its battery only rides in the advertisement: it refuses connections.
-        """
-        entry = self.config_entry
-        assert entry is not None
-
-        @callback
-        def _on_advertisement(
-            info: bluetooth.BluetoothServiceInfoBleak, _change: bluetooth.BluetoothChange
-        ) -> None:
-            if info.address != self.charger_address:
-                if self.charger_address is not None or not self._looks_like_charger(info):
-                    return
-                self._adopt_charger(info.address)
-            raw = info.manufacturer_data.get(MEATER_MANUFACTURER_ID)
-            if raw is None:
-                return
-            changed = self.charger_values.get("raw") != raw.hex()
-            self.charger_values = {
-                "battery": parse_charger_battery(raw),
-                "raw": raw.hex(),
-            }
-            if changed:
-                self.async_update_listeners()
-
-        entry.async_on_unload(
-            bluetooth.async_register_callback(
-                self.hass,
-                _on_advertisement,
-                bluetooth.BluetoothCallbackMatcher(
-                    manufacturer_id=MEATER_MANUFACTURER_ID, connectable=False
-                ),
-                bluetooth.BluetoothScanningMode.PASSIVE,
-            )
-        )
-        if not self.charger_address:
-            # Heard before setup (its name and service are merged in by now).
-            seen = [
-                info
-                for info in bluetooth.async_discovered_service_info(self.hass, connectable=False)
-                if self._looks_like_charger(info)
-            ]
-            # Prefer one that names itself; otherwise any other Apption device.
-            seen.sort(key=lambda info: info.name != MEATER_CHARGER_NAME)
-            if seen:
-                _on_advertisement(seen[0], bluetooth.BluetoothChange.ADVERTISEMENT)
-
-    def _looks_like_charger(self, info: bluetooth.BluetoothServiceInfoBleak) -> bool:
-        """The charger names itself in a scan response that proxies often drop.
-
-        Without it, it is any other Apption Labs device that is not a probe
-        set up here (a neighbour's MEATER would also match; unlikely).
-        """
-        if info.name == MEATER_CHARGER_NAME or MEATER_CHARGER_SERVICE_UUID in info.service_uuids:
-            return True
-        if MEATER_MANUFACTURER_ID not in info.manufacturer_data:
-            return False
-        probes = {
-            e.unique_id for e in self.hass.config_entries.async_entries(DOMAIN)
-        }
-        return info.address != self.address and info.address not in probes
-
-    @callback
-    def _adopt_charger(self, address: str) -> None:
-        entry = self.config_entry
-        assert entry is not None
-        _LOGGER.info("MEATER %s: using charger %s", self.address, address)
-        self.charger_address = address
-        self.hass.config_entries.async_update_entry(
-            entry, data={**entry.data, CONF_MEATER_CHARGER: address}
-        )
 
     async def async_shutdown(self) -> None:
         """Release the probe so the MEATER app can have it."""

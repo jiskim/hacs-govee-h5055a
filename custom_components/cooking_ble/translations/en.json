@@ -47,8 +47,30 @@
       "charger_battery": {
         "name": "Charger battery"
       },
-      "charger_raw": {
-        "name": "Charger raw advertisement"
+      "raw_charger_battery": {
+        "name": "Raw charger battery"
+      },
+      "probe_state": {
+        "name": "Probe link",
+        "state": {
+          "connected": "Connected",
+          "disconnected": "Disconnected",
+          "not_paired": "Not paired",
+          "fetching_cook_setup": "Fetching cook setup",
+          "clearing_history": "Clearing history",
+          "battery_shutdown": "Battery shutdown",
+          "in_charger": "In charger",
+          "upside_down": "Upside down",
+          "no_probe_sleep": "Asleep (no probe)",
+          "no_cook_sleep": "Asleep (no cook)",
+          "firmware_update": "Firmware update"
+        }
+      },
+      "probe_rssi": {
+        "name": "Probe signal"
+      },
+      "chip_temperature": {
+        "name": "Chip temperature"
       }
     },
     "number": {
