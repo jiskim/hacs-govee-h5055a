@@ -19,6 +19,10 @@
     {
       "local_name": "meater2",
       "connectable": true
+    },
+    {
+      "manufacturer_id": 891,
+      "connectable": true
     }
   ],
   "codeowners": ["@jiskim"],
@@ -29,5 +33,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/jiskim/hacs-govee-h5055a/issues",
   "requirements": [],
-  "version": "1.2.0"
+  "version": "1.2.1"
 }
