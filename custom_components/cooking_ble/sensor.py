@@ -118,6 +118,25 @@ MEATER_DESCRIPTIONS = (
 )
 
 
+CHARGER_DESCRIPTIONS = (
+    # Unverified decode (see meater.py): kept visible so a change gets noticed.
+    SensorEntityDescription(
+        key="battery",
+        translation_key="charger_battery",
+        device_class=SensorDeviceClass.BATTERY,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
+        entity_category=EntityCategory.DIAGNOSTIC,
+    ),
+    SensorEntityDescription(
+        key="raw",
+        translation_key="charger_raw",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        entity_registry_enabled_default=False,
+    ),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: CookingConfigEntry,
@@ -141,6 +160,7 @@ async def async_setup_entry(
                 *(MeaterSensor(coordinator, d) for d in MEATER_DESCRIPTIONS),
                 MeaterLastSeen(coordinator, "last_seen"),
                 MeaterSignalStrength(coordinator, "signal_strength"),
+                *(MeaterChargerSensor(coordinator, d) for d in CHARGER_DESCRIPTIONS),
             ]
         )
         return
@@ -401,3 +421,22 @@ class MeaterSignalStrength(MeaterEntity, SignalStrengthSensor):
     @property
     def native_value(self) -> int | None:
         return self.coordinator.rssi
+
+
+class MeaterChargerSensor(MeaterEntity, SensorEntity):
+    """A value from the charger's advertisements, shown on the probe's device."""
+
+    def __init__(
+        self, coordinator: MeaterCoordinator, description: SensorEntityDescription
+    ) -> None:
+        super().__init__(coordinator, f"charger_{description.key}")
+        self.entity_description = description
+
+    @property
+    def available(self) -> bool:
+        # Independent of the probe's connection: the charger is heard passively.
+        return self.coordinator.charger_available and self.native_value is not None
+
+    @property
+    def native_value(self) -> int | str | None:
+        return self.coordinator.charger_values.get(self.entity_description.key)

@@ -43,6 +43,12 @@
       },
       "raw_battery": {
         "name": "Raw battery"
+      },
+      "charger_battery": {
+        "name": "Charger battery"
+      },
+      "charger_raw": {
+        "name": "Charger raw advertisement"
       }
     },
     "number": {

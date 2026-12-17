@@ -109,6 +109,7 @@ async def _setup_meater(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
     """
     coordinator = MeaterCoordinator(hass, entry)
     await coordinator.async_refresh()
+    coordinator.async_start_charger_listener()
     entry.runtime_data = coordinator
 
 

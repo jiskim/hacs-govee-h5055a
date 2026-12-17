@@ -36,13 +36,17 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .const import (
+    CONF_MEATER_CHARGER,
     DOMAIN,
+    MEATER_CHARGER_NAME,
+    MEATER_CHARGER_SERVICE_UUID,
     MEATER_CHAR_BATTERY,
     MEATER_CHAR_TEMPERATURE,
     MEATER_GRACE,
     MEATER_KEEPALIVE_INTERVAL,
+    MEATER_MANUFACTURER_ID,
 )
-from .meater import parse_battery, parse_temperatures
+from .meater import parse_battery, parse_charger_battery, parse_temperatures
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -76,6 +80,10 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         self._client: BleakClientWithServiceCache | None = None
         self._tick = 0
         self._warned_payload = False
+        # The probe's charger, heard passively; adopted the first time it advertises.
+        self.charger_address: str | None = entry.data.get(CONF_MEATER_CHARGER)
+        self.charger_values: dict[str, int | str | None] = {}
+        self.charger_available = False
 
     @property
     def connected(self) -> bool:
@@ -218,6 +226,101 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         if client is not None:
             with contextlib.suppress(*ERRORS):
                 await client.disconnect()
+
+    @callback
+    def async_start_charger_listener(self) -> None:
+        """Listen to every Apption Labs advertisement for the charger.
+
+        Its battery only rides in the advertisement: it refuses connections.
+        """
+        entry = self.config_entry
+        assert entry is not None
+
+        @callback
+        def _on_advertisement(
+            info: bluetooth.BluetoothServiceInfoBleak, _change: bluetooth.BluetoothChange
+        ) -> None:
+            if info.address != self.charger_address:
+                if self.charger_address is not None or not self._looks_like_charger(info):
+                    return
+                self._adopt_charger(info.address)
+            raw = info.manufacturer_data.get(MEATER_MANUFACTURER_ID)
+            if raw is None:
+                return
+            changed = not self.charger_available or self.charger_values.get("raw") != raw.hex()
+            self.charger_available = True
+            self.charger_values = {
+                "battery": parse_charger_battery(raw),
+                "raw": raw.hex(),
+            }
+            if changed:
+                self.async_update_listeners()
+
+        entry.async_on_unload(
+            bluetooth.async_register_callback(
+                self.hass,
+                _on_advertisement,
+                bluetooth.BluetoothCallbackMatcher(
+                    manufacturer_id=MEATER_MANUFACTURER_ID, connectable=False
+                ),
+                bluetooth.BluetoothScanningMode.PASSIVE,
+            )
+        )
+        if self.charger_address:
+            self._track_charger_unavailable()
+        else:
+            # Heard before setup (its name and service are merged in by now).
+            seen = [
+                info
+                for info in bluetooth.async_discovered_service_info(self.hass, connectable=False)
+                if self._looks_like_charger(info)
+            ]
+            # Prefer one that names itself; otherwise any other Apption device.
+            seen.sort(key=lambda info: info.name != MEATER_CHARGER_NAME)
+            if seen:
+                _on_advertisement(seen[0], bluetooth.BluetoothChange.ADVERTISEMENT)
+
+    def _looks_like_charger(self, info: bluetooth.BluetoothServiceInfoBleak) -> bool:
+        """The charger names itself in a scan response that proxies often drop.
+
+        Without it, it is any other Apption Labs device that is not a probe
+        set up here (a neighbour's MEATER would also match; unlikely).
+        """
+        if info.name == MEATER_CHARGER_NAME or MEATER_CHARGER_SERVICE_UUID in info.service_uuids:
+            return True
+        if MEATER_MANUFACTURER_ID not in info.manufacturer_data:
+            return False
+        probes = {
+            e.unique_id for e in self.hass.config_entries.async_entries(DOMAIN)
+        }
+        return info.address != self.address and info.address not in probes
+
+    @callback
+    def _adopt_charger(self, address: str) -> None:
+        entry = self.config_entry
+        assert entry is not None
+        _LOGGER.info("MEATER %s: using charger %s", self.address, address)
+        self.charger_address = address
+        self.hass.config_entries.async_update_entry(
+            entry, data={**entry.data, CONF_MEATER_CHARGER: address}
+        )
+        self._track_charger_unavailable()
+
+    @callback
+    def _track_charger_unavailable(self) -> None:
+        entry = self.config_entry
+        assert entry is not None and self.charger_address is not None
+
+        @callback
+        def _gone(_info: bluetooth.BluetoothServiceInfoBleak) -> None:
+            self.charger_available = False
+            self.async_update_listeners()
+
+        entry.async_on_unload(
+            bluetooth.async_track_unavailable(
+                self.hass, _gone, self.charger_address, connectable=False
+            )
+        )
 
     async def async_shutdown(self) -> None:
         """Release the probe so the MEATER app can have it."""

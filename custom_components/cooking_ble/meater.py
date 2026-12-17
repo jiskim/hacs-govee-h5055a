@@ -18,7 +18,12 @@ The original MEATER / MEATER+ use the same characteristics with a 6-byte
 temperature payload and a different encoding; they are not decoded here.
 
 The charger advertises on its own as "MEATER2" (service dcbb67ca-...) and has
-no temperatures: it is never a connection target.
+no temperatures: it is never a connection target (it refuses with ATT 0x0e).
+It runs on a battery. Its Apption Labs manufacturer data is 9 bytes that stay
+the same for hours: 8 that look like an id, then 0x64 = 100. That last byte
+is taken as its battery % - UNVERIFIED until we see it move. The probe's own
+advertisement has the same shape but ends in 0x9a at 100 %, so on the probe
+the last byte is not the battery.
 
 Layout from the community decode in Emkraan/homeassistant-meater and
 yyrliu/meater-pro-display; no code copied.
@@ -54,3 +59,13 @@ def parse_battery(data: bytes) -> int | None:
     if not any(data):
         return None
     return min(100, data[0])
+
+
+CHARGER_ADV_LEN = 9
+
+
+def parse_charger_battery(data: bytes) -> int | None:
+    """Charger battery % from its manufacturer data (unverified), or None."""
+    if len(data) != CHARGER_ADV_LEN or data[-1] > 100:
+        return None
+    return data[-1]
