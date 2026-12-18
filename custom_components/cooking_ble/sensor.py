@@ -290,12 +290,19 @@ class LastSeenSensor(RestoreSensor):
     def _seen_at(self) -> datetime | None:
         raise NotImplementedError
 
+    def _live(self) -> bool:
+        """Whether the device is being heard right now."""
+        raise NotImplementedError
+
     def _advance(self) -> bool:
-        """Take the newest time if it moved at least LAST_SEEN_STEP."""
+        """Take the newest time: at once when the device is gone, else hourly."""
         seen = self._seen_at()
         if seen is None:
             return False
-        if self._attr_native_value and seen - self._attr_native_value < LAST_SEEN_STEP:
+        current = self._attr_native_value
+        if current is not None and (
+            seen <= current or (self._live() and seen - current < LAST_SEEN_STEP)
+        ):
             return False
         self._attr_native_value = seen
         return True
@@ -323,6 +330,9 @@ class H5055ALastSeen(LastSeenSensor):
     def _seen_at(self) -> datetime | None:
         return self._data.last_seen
 
+    def _live(self) -> bool:
+        return self._data.available
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         self.async_on_remove(
@@ -349,6 +359,9 @@ class AnovaLastSeen(AnovaEntity, LastSeenSensor):
 
     def _seen_at(self) -> datetime | None:
         return self.coordinator.last_seen
+
+    def _live(self) -> bool:
+        return self.coordinator.last_update_success
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -452,6 +465,9 @@ class MeaterLastSeen(MeaterEntity, LastSeenSensor):
 
     def _seen_at(self) -> datetime | None:
         return self.coordinator.last_seen
+
+    def _live(self) -> bool:
+        return self.coordinator.fresh
 
     @callback
     def _handle_coordinator_update(self) -> None:

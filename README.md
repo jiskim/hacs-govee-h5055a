@@ -38,7 +38,7 @@ Ignore the H5055A in `govee_ble` so its broken entities go away.
 | H5055A | Probe 1 – 6 | °C, unavailable when the probe is unplugged |
 | H5055A | Battery | diagnostic |
 | H5055A | Connectivity | diagnostic, on while its advertisements are heard |
-| H5055A | Last seen | diagnostic, time of the last packet (1-minute steps, kept across restarts) |
+| H5055A | Last seen | diagnostic, time of the last packet (exact when the device drops out, at most hourly while it is live; kept across restarts) |
 | H5055A | Signal strength | diagnostic, dBm, updated at most once a minute |
 | H5055A | Raw packet | diagnostic, disabled by default |
 | Anova | Water temperature | in the cooker's display unit |
@@ -46,13 +46,13 @@ Ignore the H5055A in `govee_ble` so its broken entities go away.
 | Anova | Running | switch: start / stop |
 | Anova | Connectivity | diagnostic, on while polls reach the cooker |
 | Anova | Signal strength | diagnostic, dBm at the last poll |
-| Anova | Last seen | diagnostic, time it last answered (1-minute steps, kept across restarts) |
+| Anova | Last seen | diagnostic, time it last answered (exact when the device drops out, at most hourly while it is live; kept across restarts) |
 | MEATER | Internal | °F by default, coldest of the five in-meat sensors (what the app shows) |
 | MEATER | Ambient | handle sensor |
 | MEATER | Sensor 1 – 5 | disabled by default; 1 is the tip |
 | MEATER | Battery | diagnostic, the probe's |
 | MEATER | Connectivity | diagnostic, on while Home Assistant holds the connection to the base |
-| MEATER | Last seen | diagnostic, time of the last reading (1-minute steps, kept across restarts) |
+| MEATER | Last seen | diagnostic, time of the last reading (exact when the device drops out, at most hourly while it is live; kept across restarts) |
 | MEATER | Base signal | diagnostic, base to Home Assistant, from its last advertisement (it stops advertising while connected) |
 | MEATER | Raw packet / Raw battery | diagnostic, disabled by default |
 | MEATER | Charger battery | diagnostic, the base's AAA as its firmware reports it (same as the MEATER app; a fresh alkaline reads 85 %). Raw charger battery: disabled |
