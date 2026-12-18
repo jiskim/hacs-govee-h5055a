@@ -59,6 +59,7 @@ from .const import (
     MEATER_KEEPALIVE_INTERVAL,
 )
 from .meater import (
+    PROBE_STATES_LOST,
     parse_battery,
     parse_chip_temperature,
     parse_plus_battery,
@@ -142,6 +143,11 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
             self.last_seen is not None
             and dt_util.utcnow() - self.last_seen < MEATER_GRACE
         )
+
+    @property
+    def probe_lost(self) -> bool:
+        """The base says it has no link to the probe: its readings are stale."""
+        return self.data.values.get("probe_state") in PROBE_STATES_LOST
 
     async def _async_update_data(self) -> MeaterState:
         if info := bluetooth.async_last_service_info(
@@ -288,8 +294,11 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
                     raw.hex(),
                 )
             return False
-        self.data.values.update(values)
         self.data.values["raw"] = raw.hex()
+        if self.probe_lost:
+            # The base repeats the last values it heard: not a reading.
+            return False
+        self.data.values.update(values)
         self.last_seen = dt_util.utcnow()
         now = time.monotonic()
         self.estimator.add(

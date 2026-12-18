@@ -438,6 +438,13 @@ class AnovaSignalStrength(AnovaEntity, SignalStrengthSensor):
         return self.coordinator.rssi
 
 
+# Values that come from the probe itself: unknown while the base has lost it,
+# rather than the last value it heard.
+MEATER_PROBE_KEYS = frozenset(
+    {"internal", "ambient", *(f"sensor_{n}" for n in range(1, 6)), "battery", "probe_rssi"}
+)
+
+
 class MeaterSensor(MeaterEntity, SensorEntity):
     """One value decoded from the probe."""
 
@@ -448,11 +455,19 @@ class MeaterSensor(MeaterEntity, SensorEntity):
         self.entity_description = description
 
     @property
+    def _probe_value(self) -> bool:
+        return self.entity_description.key in MEATER_PROBE_KEYS
+
+    @property
     def available(self) -> bool:
+        if self._probe_value and self.coordinator.probe_lost:
+            return super().available  # unknown, so a dropped probe shows
         return super().available and self.native_value is not None
 
     @property
     def native_value(self) -> float | int | str | None:
+        if self._probe_value and self.coordinator.probe_lost:
+            return None
         return self.coordinator.data.values.get(self.entity_description.key)
 
 
@@ -467,7 +482,8 @@ class MeaterLastSeen(MeaterEntity, LastSeenSensor):
         return self.coordinator.last_seen
 
     def _live(self) -> bool:
-        return self.coordinator.fresh
+        # A lost probe shows its last reading's time at once, like a lost base.
+        return self.coordinator.fresh and not self.coordinator.probe_lost
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -486,11 +502,20 @@ class MeaterSignalStrength(MeaterEntity, SignalStrengthSensor):
 
 
 class MeaterEstimateSensor(MeaterSensor):
-    """A cook estimate: unknown (not unavailable) when there is nothing to estimate."""
+    """A cook estimate: unknown (not unavailable) when there is nothing to estimate.
+
+    Also unknown while the probe is lost: the estimate stops at the last reading.
+    """
 
     @property
     def available(self) -> bool:
         return self.coordinator.fresh
+
+    @property
+    def native_value(self) -> float | int | str | None:
+        if self.coordinator.probe_lost:
+            return None
+        return self.coordinator.data.values.get(self.entity_description.key)
 
 
 def _f(celsius: float | None, delta: bool = False) -> float | None:

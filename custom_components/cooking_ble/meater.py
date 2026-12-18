@@ -89,6 +89,11 @@ PROBE_STATES = {
     11: "no_cook_sleep",
 }
 PROBE_STATE_UPDATING = "firmware_update"
+# The base has no live readings from the probe in these: what it serves is the
+# last thing it heard, frozen.
+PROBE_STATES_LOST = frozenset(
+    {"disconnected", "not_paired", "battery_shutdown", "no_probe_sleep", "no_cook_sleep"}
+)
 PROBE_STATE_OPTIONS = [*PROBE_STATES.values(), PROBE_STATE_UPDATING]
 
 

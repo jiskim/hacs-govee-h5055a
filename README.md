@@ -66,6 +66,13 @@ Ignore the H5055A in `govee_ble` so its broken entities go away.
 
 Entities keep their last value for 90 s after a drop while it reconnects.
 
+When the base loses the probe (Probe link disconnected, not paired, battery
+shutdown or asleep), the base keeps serving the last values it heard. Internal,
+Ambient, Sensor 1 – 5, Battery, Probe signal and the estimates go unknown
+instead, so a dropped probe is not mistaken for a stalled cook. Last seen shows
+the time of the last real reading. The estimator keeps its history and resumes
+when the probe comes back.
+
 ### MEATER cook estimates
 
 Options (Configure on the MEATER entry): the entity holding the target core
