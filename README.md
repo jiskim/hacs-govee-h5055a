@@ -62,7 +62,7 @@ Ignore the H5055A in `govee_ble` so its broken entities go away.
 | MEATER | Estimated finish | when the core reaches the target (needs the target option) |
 | MEATER | Pull at | when to take it out so the rest carries the core to the target |
 | MEATER | Predicted rest peak | where the core would end up if pulled now |
-| MEATER | Cook phase | idle, warming up, heating, stall, ready to pull, done, resting; attributes carry the fitted heating rate and the last measured rest |
+| MEATER | Cook phase | idle, warming up, heating, stall, ready to pull, done, resting, rest done; attributes carry the fitted heating rate, the MEATER app's own carryover and rest length for comparison, and the last measured rest |
 
 Entities keep their last value for 90 s after a drop while it reconnects.
 
@@ -79,7 +79,12 @@ core's heating rate falls under half its best for the cook between 140 and
 180 °F. Its end can't be foreseen, so the times go unknown until it breaks.
 After every rest the Cook phase attributes give the rise that was predicted, the
 rise that really happened, and the gain that would have been right. Use those to
-tune the option. The history is kept in memory: after a restart the estimates
+tune the option. Once the cook is ready to pull, the handle air losing a
+quarter of its gap to the core for 2 minutes counts as the pull (the MEATER
+app's rule; a door opening is shorter). Rest done is when the centre has fallen
+0.5 °C below its rest peak for 2 minutes. Next to ours, the MEATER app's own
+carryover and rest length are worked out and measured against each rest too,
+so after a few cooks the two methods can be compared. The history is kept in memory: after a restart the estimates
 need 10 minutes of readings. See `meater_estimate.py`.
 
 See `h5055a.py`, `anova_client.py` and `meater.py` for the protocols.

@@ -532,6 +532,11 @@ class MeaterCookPhase(MeaterEstimateSensor):
             "best_heating_rate": None if est.k_peak is None else round(est.k_peak, 3),
             "air_f": _f(est.air),
             "sensors_in_meat": est.in_meat,
+            # The MEATER app's own rule (core only), for comparison with ours.
+            "meater_style_rest_peak_f": _f(est.meater_rest_peak),
+            "meater_style_rest_minutes": None
+            if est.meater_rest_minutes is None
+            else round(est.meater_rest_minutes),
             "rest_gain": self.coordinator.config_entry.options.get(
                 CONF_REST_GAIN, DEFAULT_REST_GAIN
             ),
@@ -543,5 +548,12 @@ class MeaterCookPhase(MeaterEstimateSensor):
                 "last_rest_predicted_rise_f": _f(rest["predicted_rise"], delta=True),
                 "last_rest_actual_rise_f": _f(rest["actual_rise"], delta=True),
                 "last_rest_measured_gain": rest.get("measured_gain"),
+                "last_rest_meater_style_predicted_rise_f": _f(
+                    rest["meater_predicted_rise"], delta=True
+                ),
+                "last_rest_minutes_to_peak": rest["actual_rest_minutes"],
+                "last_rest_meater_style_predicted_minutes": rest.get(
+                    "meater_predicted_rest_minutes"
+                ),
             }
         return attrs

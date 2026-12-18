@@ -93,7 +93,8 @@
           "stall": "Stall",
           "ready_to_pull": "Ready to pull",
           "done": "Done",
-          "resting": "Resting"
+          "resting": "Resting",
+          "rest_done": "Rest done"
         }
       }
     },

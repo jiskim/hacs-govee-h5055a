@@ -70,6 +70,7 @@ from .meater_estimate import (
     PHASE_DONE,
     PHASE_HEATING,
     PHASE_PULL,
+    PHASE_REST_DONE,
     PHASE_RESTING,
     CookEstimator,
     Estimate,
@@ -350,7 +351,7 @@ class MeaterCoordinator(DataUpdateCoordinator[MeaterState]):
         elif est.phase == PHASE_PULL:
             # Keep when it got there, rather than "now" every minute.
             values["pull_at"] = values.get("pull_at") or _at(0.0)
-        elif est.phase not in (PHASE_DONE, PHASE_RESTING):
+        elif est.phase not in (PHASE_DONE, PHASE_RESTING, PHASE_REST_DONE):
             # Idle, warming up, stall: nothing to show (a stall's end can't be foreseen).
             values["estimated_finish"] = values["pull_at"] = None
 
