@@ -33,5 +33,5 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/jiskim/hacs-govee-h5055a/issues",
   "requirements": [],
-  "version": "1.4.1"
+  "version": "1.5.0"
 }

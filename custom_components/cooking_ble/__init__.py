@@ -110,6 +110,13 @@ async def _setup_meater(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
     coordinator = MeaterCoordinator(hass, entry)
     await coordinator.async_refresh()
     entry.runtime_data = coordinator
+    coordinator.track_target()
+    # New options apply in place: a reload would drop the link and the cook history.
+    entry.async_on_unload(entry.add_update_listener(_meater_options_updated))
+
+
+async def _meater_options_updated(hass: HomeAssistant, entry: CookingConfigEntry) -> None:
+    entry.runtime_data.track_target()
 
 
 def _setup_h5055a(hass: HomeAssistant, entry: CookingConfigEntry) -> None:

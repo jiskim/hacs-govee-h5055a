@@ -74,6 +74,27 @@
       },
       "base_signal": {
         "name": "Base signal"
+      },
+      "estimated_finish": {
+        "name": "Estimated finish"
+      },
+      "pull_at": {
+        "name": "Pull at"
+      },
+      "rest_peak": {
+        "name": "Predicted rest peak"
+      },
+      "cook_phase": {
+        "name": "Cook phase",
+        "state": {
+          "idle": "Idle",
+          "warming_up": "Warming up",
+          "heating": "Heating",
+          "stall": "Stall",
+          "ready_to_pull": "Ready to pull",
+          "done": "Done",
+          "resting": "Resting"
+        }
       }
     },
     "number": {
@@ -84,6 +105,22 @@
     "switch": {
       "running": {
         "name": "Running"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Cook estimates",
+        "description": "The MEATER estimates when the meat reaches a target, and when to pull it so the rest carries it there.",
+        "data": {
+          "target_entity": "Target temperature entity",
+          "rest_gain": "Rest gain"
+        },
+        "data_description": {
+          "target_entity": "Entity holding the target core temperature (its unit is read, °F or °C). Without it there are no times.",
+          "rest_gain": "Predicted rest peak = core + gain × (average of the in-meat sensors − core). 1.0 = the plain average. Each rest is measured: the Cook phase sensor's last_rest_measured_gain shows what would have been right."
+        }
       }
     }
   }

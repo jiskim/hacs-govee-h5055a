@@ -59,8 +59,28 @@ Ignore the H5055A in `govee_ble` so its broken entities go away.
 | MEATER | Probe link | diagnostic: connected, in charger, asleep, upside down, firmware update… |
 | MEATER | Probe signal | diagnostic, the probe's signal at the base |
 | MEATER | Chip temperature | diagnostic, inside the base, disabled by default |
+| MEATER | Estimated finish | when the core reaches the target (needs the target option) |
+| MEATER | Pull at | when to take it out so the rest carries the core to the target |
+| MEATER | Predicted rest peak | where the core would end up if pulled now |
+| MEATER | Cook phase | idle, warming up, heating, stall, ready to pull, done, resting; attributes carry the fitted heating rate and the last measured rest |
 
 Entities keep their last value for 90 s after a drop while it reconnects.
+
+### MEATER cook estimates
+
+Options (Configure on the MEATER entry): the entity holding the target core
+temperature, and the rest gain. Every minute the last 30 min of readings are
+fitted to Newton heating (rate proportional to the gap between the handle's air
+reading and the core, the coldest sensor), using the integral form, so there is
+no noisy derivative, and air swings are taken into account. That gives the
+estimated finish. The predicted rest peak is core + gain × (mean of the in-meat
+sensors − core): after the pull the layers even out. A stall shows when the
+core's heating rate falls under half its best for the cook between 140 and
+180 °F. Its end can't be foreseen, so the times go unknown until it breaks.
+After every rest the Cook phase attributes give the rise that was predicted, the
+rise that really happened, and the gain that would have been right. Use those to
+tune the option. The history is kept in memory: after a restart the estimates
+need 10 minutes of readings. See `meater_estimate.py`.
 
 See `h5055a.py`, `anova_client.py` and `meater.py` for the protocols.
 

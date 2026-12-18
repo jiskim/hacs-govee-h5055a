@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import time
+from typing import Any
 
 from homeassistant.components.sensor import (
     RestoreSensor,
@@ -21,11 +22,14 @@ from homeassistant.const import (
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util.unit_conversion import TemperatureConverter
 
 from . import CookingConfigEntry, H5055AData
 from .anova_entity import AnovaEntity
 from .const import (
     CONF_MODEL,
+    CONF_REST_GAIN,
+    DEFAULT_REST_GAIN,
     LAST_SEEN_STEP,
     MODEL_ANOVA,
     MODEL_MEATER,
@@ -35,6 +39,7 @@ from .const import (
 from .meater_coordinator import MeaterCoordinator
 from .meater import PROBE_STATE_OPTIONS
 from .meater_entity import MeaterEntity
+from .meater_estimate import PHASES
 
 
 def _probe(n: int) -> SensorEntityDescription:
@@ -159,6 +164,22 @@ MEATER_DESCRIPTIONS = (
 )
 
 
+# Cook estimates (meater_estimate.py), redone every minute.
+MEATER_ESTIMATE_DESCRIPTIONS = (
+    SensorEntityDescription(
+        key="estimated_finish",
+        translation_key="estimated_finish",
+        device_class=SensorDeviceClass.TIMESTAMP,
+    ),
+    SensorEntityDescription(
+        key="pull_at",
+        translation_key="pull_at",
+        device_class=SensorDeviceClass.TIMESTAMP,
+    ),
+    _meater_temperature("rest_peak"),
+)
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: CookingConfigEntry,
@@ -180,6 +201,8 @@ async def async_setup_entry(
         async_add_entities(
             [
                 *(MeaterSensor(coordinator, d) for d in MEATER_DESCRIPTIONS),
+                *(MeaterEstimateSensor(coordinator, d) for d in MEATER_ESTIMATE_DESCRIPTIONS),
+                MeaterCookPhase(coordinator),
                 MeaterLastSeen(coordinator, "last_seen"),
                 MeaterSignalStrength(coordinator, "signal_strength"),
             ]
@@ -444,3 +467,65 @@ class MeaterSignalStrength(MeaterEntity, SignalStrengthSensor):
     @property
     def native_value(self) -> int | None:
         return self.coordinator.rssi
+
+
+class MeaterEstimateSensor(MeaterSensor):
+    """A cook estimate: unknown (not unavailable) when there is nothing to estimate."""
+
+    @property
+    def available(self) -> bool:
+        return self.coordinator.fresh
+
+
+def _f(celsius: float | None, delta: bool = False) -> float | None:
+    """degC to degF for the attributes (cooking temperatures are read in F)."""
+    if celsius is None:
+        return None
+    if delta:
+        return round(celsius * 9 / 5, 1)
+    return round(
+        TemperatureConverter.convert(
+            celsius, UnitOfTemperature.CELSIUS, UnitOfTemperature.FAHRENHEIT
+        ),
+        1,
+    )
+
+
+class MeaterCookPhase(MeaterEstimateSensor):
+    """What the cook is doing, plus the numbers behind the estimates."""
+
+    def __init__(self, coordinator: MeaterCoordinator) -> None:
+        super().__init__(
+            coordinator,
+            SensorEntityDescription(
+                key="cook_phase",
+                translation_key="cook_phase",
+                device_class=SensorDeviceClass.ENUM,
+                options=PHASES,
+            ),
+        )
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        est = self.coordinator.estimate
+        if est is None:
+            return None
+        attrs: dict[str, Any] = {
+            # Newton k of the core: the fraction of its gap to the air it closes per hour.
+            "heating_rate": None if est.k_core is None else round(est.k_core, 3),
+            "best_heating_rate": None if est.k_peak is None else round(est.k_peak, 3),
+            "air_f": _f(est.air),
+            "sensors_in_meat": est.in_meat,
+            "rest_gain": self.coordinator.config_entry.options.get(
+                CONF_REST_GAIN, DEFAULT_REST_GAIN
+            ),
+        }
+        if rest := est.last_rest:
+            attrs |= {
+                "last_rest_pulled_f": _f(rest["pulled_core"]),
+                "last_rest_peak_f": _f(rest["peak_core"]),
+                "last_rest_predicted_rise_f": _f(rest["predicted_rise"], delta=True),
+                "last_rest_actual_rise_f": _f(rest["actual_rise"], delta=True),
+                "last_rest_measured_gain": rest.get("measured_gain"),
+            }
+        return attrs

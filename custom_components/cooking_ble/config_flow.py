@@ -10,13 +10,29 @@ from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_ADDRESS
+from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+)
 
 from .const import (
     ANOVA_LOCAL_NAME,
     ANOVA_SERVICE_UUID,
     CONF_MODEL,
+    CONF_REST_GAIN,
+    CONF_TARGET_ENTITY,
+    DEFAULT_REST_GAIN,
     DOMAIN,
     H5055A_MANUFACTURER_ID,
     H5055A_SERVICE_UUID,
@@ -86,6 +102,16 @@ class CookingConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
+        return MeaterOptionsFlow()
+
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry: ConfigEntry) -> bool:
+        return config_entry.data.get(CONF_MODEL) == MODEL_MEATER
+
     def __init__(self) -> None:
         self._model: str | None = None
         self._discovered: dict[str, str] = {}
@@ -143,5 +169,37 @@ class CookingConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="user",
             data_schema=vol.Schema(
                 {vol.Required(CONF_ADDRESS): vol.In(self._discovered)}
+            ),
+        )
+
+
+class MeaterOptionsFlow(OptionsFlow):
+    """Cook estimates: where the target temperature comes from, and the rest gain."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(data=user_input)
+        options = self.config_entry.options
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Optional(
+                        CONF_TARGET_ENTITY,
+                        description={"suggested_value": options.get(CONF_TARGET_ENTITY)},
+                    ): EntitySelector(
+                        EntitySelectorConfig(domain=["input_number", "number", "sensor"])
+                    ),
+                    vol.Required(
+                        CONF_REST_GAIN,
+                        default=options.get(CONF_REST_GAIN, DEFAULT_REST_GAIN),
+                    ): NumberSelector(
+                        NumberSelectorConfig(
+                            min=0, max=3, step=0.05, mode=NumberSelectorMode.BOX
+                        )
+                    ),
+                }
             ),
         )

@@ -41,6 +41,11 @@ CONF_MEATER_CHARGER = "charger_address"
 MEATER_KEEPALIVE_INTERVAL = timedelta(seconds=5)
 # Keep showing the last values this long after a drop while reconnecting.
 MEATER_GRACE = timedelta(seconds=90)
+# Cook estimates (meater_estimate.py): options, and how often they are redone.
+CONF_TARGET_ENTITY = "target_entity"
+CONF_REST_GAIN = "rest_gain"
+DEFAULT_REST_GAIN = 1.0
+MEATER_ESTIMATE_EVERY = 60  # s
 
 # "Last seen" only moves in steps this big: the H5055A advertises every few
 # seconds, and each new timestamp would be another row in the recorder.
